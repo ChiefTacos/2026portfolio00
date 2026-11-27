@@ -1663,7 +1663,7 @@ overflow: hidden;
 /* Base card layout */
 .weather-card-full-cycle {
   position: relative;
-  width: 450px;
+  /* width: 450px; */
   height: 250px;
   border-radius: 45px;
   padding: 30px;

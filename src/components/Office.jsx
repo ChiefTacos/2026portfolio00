@@ -11,7 +11,6 @@ import jsmediatags from "jsmediatags/dist/jsmediatags.min.js";
 
 
 // cuckoo clock
-// Put these ABOVE your main component, at the top level of the file (not inside it)
 const CLOCK_CSS = `
 .ck-pendulum{transform-origin:70px 141px;animation:ck-swing 1s ease-in-out infinite alternate}
 @keyframes ck-swing{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
@@ -38,277 +37,645 @@ const CLOCK_CSS = `
   48%{transform:scale(1.35)} 62%{transform:scale(1)}
   76%{transform:scale(1.35)} 90%,100%{transform:scale(.55)}
 }
+
+/* ---- matrix face ---- */
+.mx-col{animation-name:mx-fall;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes mx-fall{from{transform:translateY(-70px)}to{transform:translateY(210px)}}
+.mx-glow{animation:mx-flicker 3.2s ease-in-out infinite}
+@keyframes mx-flicker{0%,100%{opacity:1}48%{opacity:.85}50%{opacity:.96}52%{opacity:.78}}
+.mx-scan{animation:mx-scan 4.5s linear infinite}
+@keyframes mx-scan{from{transform:translateY(-20px)}to{transform:translateY(200px)}}
 `;
 
 const ROMAN = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
 
-// Analog Hand Helper
-const AnalogClock = ({ tz, label }) => {
-  const time = new Date(new Date().toLocaleString("en-US", { timeZone: tz }));
-  const s = time.getSeconds();
-  const m = time.getMinutes();
-  const h = time.getHours();
+// Available clock faces (used by the "Change Clock Face" screen)
+const CLOCK_FACES = [
+  {
+    value: 'cuckoo',
+    label: 'Black Forest Cuckoo',
+    desc: 'The original. Carved chalet with a swinging pendulum, dancers and a cuckoo that calls on the hour.',
+  },
+  {
+    value: 'minimal',
+    label: 'Minimal White',
+    desc: 'Sleek white dial with clean markers and slim black hands.',
+  },
+  {
+    value: 'matrix',
+    label: 'Matrix Terminal',
+    desc: 'Green digital rain with glowing neon hands and a subtle flicker.',
+  },
+  {
+    value: 'classic',
+    label: 'Classic Wall Clock',
+    desc: '20th century numbered dial with black bezel and red sweep hand. No animation.',
+  },
+];
 
+/* =====================================================================
+   FACE 1: BLACK FOREST CUCKOO (the original)
+   ===================================================================== */
+const coneHalfWidth = (y) => (y < 18 ? 6 + ((y - 6) / 12) : 7 * (1 - (y - 18) / 20));
+
+const CuckooCone = ({ p }) => (
+  <>
+    <line x1="0" y1="-12" x2="0" y2="3" stroke="#b8862b" strokeWidth="0.9" strokeDasharray="1.3 0.8" />
+    <circle cx="0" cy="3.5" r="1.6" fill="none" stroke="#b8862b" strokeWidth="0.9" />
+    <path
+      d="M-6 7 C-8 19 -6 31 0 39 C6 31 8 19 6 7 C4 3 -4 3 -6 7 Z"
+      fill={`url(#${p}cone)`}
+      stroke="#2a170c"
+      strokeWidth="0.6"
+    />
+    {[11, 17, 23, 29, 34].map((y) => {
+      const hw = coneHalfWidth(y);
+      return (
+        <path
+          key={y}
+          d={`M${-hw} ${y} Q0 ${y + 4} ${hw} ${y}`}
+          fill="none"
+          stroke="rgba(0,0,0,0.4)"
+          strokeWidth="0.6"
+        />
+      );
+    })}
+  </>
+);
+
+const CuckooFace = ({ h, m, s, p }) => {
   // Cuckoo triggers: on the hour (h cuckoos) and on the half hour (1 cuckoo)
   const cuckooCycles = m === 30 ? 1 : (h % 12 || 12);
   const cuckooActive =
     (m === 0 && s < Math.ceil(cuckooCycles * 1.2) + 1) || (m === 30 && s < 3);
 
-  const uid = tz.replace(/[^a-zA-Z]/g, '');
-  const p = `ck${uid}-`;
+  return (
+    <svg
+      viewBox="0 0 140 200"
+      className={`w-14 h-20 overflow-visible ${cuckooActive ? 'ck-on' : ''}`}
+      style={{ '--ck-n': cuckooCycles }}
+    >
+      <defs>
+        <linearGradient id={`${p}wood`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#8a5a33" />
+          <stop offset="1" stopColor="#4f2f19" />
+        </linearGradient>
+        <linearGradient id={`${p}gold`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f7df8a" />
+          <stop offset="0.5" stopColor="#d4a238" />
+          <stop offset="1" stopColor="#8a5f17" />
+        </linearGradient>
+        <radialGradient id={`${p}dial`} cx="0.45" cy="0.4" r="0.7">
+          <stop offset="0" stopColor="#fffaf0" />
+          <stop offset="1" stopColor="#e6d7b5" />
+        </radialGradient>
+        <linearGradient id={`${p}cone`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#4a2a17" />
+          <stop offset="0.45" stopColor="#9a6a45" />
+          <stop offset="1" stopColor="#3a2112" />
+        </linearGradient>
+        <pattern id={`${p}plank`} width="5" height="10" patternUnits="userSpaceOnUse">
+          <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(0,0,0,0.28)" strokeWidth="0.6" />
+        </pattern>
+        <pattern id={`${p}plaster`} width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="2" r="0.45" fill="rgba(60,40,20,0.35)" />
+          <circle cx="5" cy="5" r="0.35" fill="rgba(60,40,20,0.3)" />
+          <circle cx="4.5" cy="1" r="0.3" fill="rgba(255,255,255,0.55)" />
+        </pattern>
+      </defs>
 
-  // Pine cone scale rows
-  const coneHalfWidth = (y) => (y < 18 ? 6 + ((y - 6) / 12) : 7 * (1 - (y - 18) / 20));
-  const Cone = () => (
-    <>
-      <line x1="0" y1="-12" x2="0" y2="3" stroke="#b8862b" strokeWidth="0.9" strokeDasharray="1.3 0.8" />
-      <circle cx="0" cy="3.5" r="1.6" fill="none" stroke="#b8862b" strokeWidth="0.9" />
-      <path
-        d="M-6 7 C-8 19 -6 31 0 39 C6 31 8 19 6 7 C4 3 -4 3 -6 7 Z"
-        fill={`url(#${p}cone)`}
-        stroke="#2a170c"
-        strokeWidth="0.6"
-      />
-      {[11, 17, 23, 29, 34].map((y) => {
-        const hw = coneHalfWidth(y);
+      {/* ---------- PENDULUM (behind base) ---------- */}
+      <g className="ck-pendulum">
+        <line x1="70" y1="141" x2="70" y2="164" stroke="#d4a238" strokeWidth="1.2" />
+        <circle cx="70" cy="171" r="7" fill={`url(#${p}gold)`} stroke="#7a5518" strokeWidth="0.8" />
+        <circle cx="70" cy="171" r="4.8" fill="none" stroke="rgba(90,55,10,0.6)" strokeWidth="0.6" />
+        <path d="M70 166 Q73.2 171 70 176 Q66.8 171 70 166 Z" fill="#7a5518" />
+      </g>
+
+      {/* ---------- HANGING PINE-CONE WEIGHTS ---------- */}
+      <g className="ck-weight">
+        <g transform="translate(36 150)"><CuckooCone p={p} /></g>
+      </g>
+      <g className="ck-weight" style={{ animationDelay: '-1.4s' }}>
+        <g transform="translate(104 150)"><CuckooCone p={p} /></g>
+      </g>
+
+      {/* ---------- CHALET BODY ---------- */}
+      <rect x="16" y="58" width="108" height="28" fill={`url(#${p}wood)`} />
+      <rect x="16" y="58" width="108" height="28" fill={`url(#${p}plank)`} />
+      <rect x="16" y="86" width="108" height="47" fill="#cdbd9b" />
+      <rect x="16" y="86" width="108" height="47" fill={`url(#${p}plaster)`} />
+      <rect x="16" y="86" width="4" height="47" fill="#4a2c17" />
+      <rect x="120" y="86" width="4" height="47" fill="#4a2c17" />
+      <rect x="16" y="86" width="108" height="3" fill="#4a2c17" />
+      <line x1="20" y1="131" x2="42" y2="116" stroke="#5a3820" strokeWidth="1.6" />
+      <line x1="120" y1="131" x2="98" y2="116" stroke="#5a3820" strokeWidth="1.6" />
+      <rect x="16" y="62" width="108" height="5" fill="rgba(0,0,0,0.25)" />
+
+      {/* ---------- DANCER WINDOW ---------- */}
+      <path d="M58 80 V66 Q58 60 70 60 Q82 60 82 66 V80 Z" fill="#1b0f07" stroke="#d4a238" strokeWidth="1" />
+      <g className="ck-dancer">
+        <circle cx="65" cy="68.6" r="1.7" fill="#f0c9a0" />
+        <path d="M62.4 79 L65 71 L67.6 79 Z" fill="#b91c1c" />
+        <rect x="63.6" y="70.4" width="2.8" height="2" fill="#fff" opacity="0.8" />
+      </g>
+      <g className="ck-dancer" style={{ animationDelay: '-0.8s' }}>
+        <circle cx="75" cy="68.6" r="1.7" fill="#f0c9a0" />
+        <path d="M72.4 79 L75 71 L77.6 79 Z" fill="#2563eb" />
+        <rect x="73.8" y="66.4" width="2.4" height="1" rx="0.5" fill="#2d1a0d" />
+      </g>
+      <ellipse cx="70" cy="79.6" rx="10" ry="1.2" fill="#6b4226" />
+
+      {/* ---------- UPPER SIDE WINDOWS ---------- */}
+      {[24, 102].map((x) => (
+        <g key={`u${x}`}>
+          <rect x={x - 3} y="64" width="3" height="12" fill="#5a3820" />
+          <rect x={x + 14} y="64" width="3" height="12" fill="#5a3820" />
+          <rect x={x} y="64" width="14" height="12" fill="#2a3a4a" stroke="#e8dcc0" strokeWidth="1" />
+          <line x1={x + 7} y1="64" x2={x + 7} y2="76" stroke="#e8dcc0" strokeWidth="0.8" />
+          <line x1={x} y1="70" x2={x + 14} y2="70" stroke="#e8dcc0" strokeWidth="0.8" />
+          <rect x={x} y="64" width="14" height="12" fill="rgba(255,255,255,0.08)" />
+        </g>
+      ))}
+
+      {/* ---------- BALCONY RAILING ---------- */}
+      <rect x="14" y="80" width="112" height="2.2" rx="1" fill="#3a2112" />
+      {Array.from({ length: 19 }).map((_, i) => (
+        <line key={i} x1={20 + i * 5.7} y1="82" x2={20 + i * 5.7} y2="86" stroke="#3a2112" strokeWidth="1.2" strokeLinecap="round" />
+      ))}
+      <rect x="14" y="85.4" width="112" height="1.8" rx="0.8" fill="#3a2112" />
+
+      {/* ---------- LOWER SIDE WINDOWS + FLOWER BOXES ---------- */}
+      {[24, 102].map((x) => (
+        <g key={`l${x}`}>
+          <rect x={x - 3} y="96" width="3" height="18" fill="#5a3820" />
+          <rect x={x + 14} y="96" width="3" height="18" fill="#5a3820" />
+          <rect x={x} y="96" width="14" height="18" fill="#2a3a4a" stroke="#e8dcc0" strokeWidth="1" />
+          <line x1={x + 7} y1="96" x2={x + 7} y2="114" stroke="#e8dcc0" strokeWidth="0.8" />
+          <line x1={x} y1="105" x2={x + 14} y2="105" stroke="#e8dcc0" strokeWidth="0.8" />
+          <rect x={x - 2} y="114" width="18" height="4" rx="0.8" fill="#5a3820" />
+          {[0, 1, 2, 3, 4].map((f) => (
+            <circle key={f} cx={x + f * 3.5} cy="113.4" r="1.3" fill={f % 2 ? '#f472b6' : '#dc2626'} />
+          ))}
+        </g>
+      ))}
+
+      {/* ---------- BASE PLATFORM ---------- */}
+      <path d="M6 133 Q70 128 134 133 L138 141 Q70 148 2 141 Z" fill={`url(#${p}wood)`} stroke="#2d1a0d" strokeWidth="0.8" />
+      <path d="M6 133 Q70 128 134 133" fill="none" stroke="#4d7c2f" strokeWidth="1.8" strokeLinecap="round" />
+
+      {/* ---------- GABLE FACE ---------- */}
+      <polygon points="10,60 70,17 130,60" fill={`url(#${p}wood)`} />
+      <polygon points="10,60 70,17 130,60" fill={`url(#${p}plank)`} />
+
+      {/* ---------- CUCKOO DOOR ---------- */}
+      <path d="M60 47 V36 A10 10 0 0 1 80 36 V47 Z" fill="none" stroke="#d4a238" strokeWidth="1.2" />
+      <path d="M62 46 V36 A8 8 0 0 1 78 36 V46 Z" fill="#1a0d05" />
+      <g className="ck-bird">
+        <ellipse cx="70" cy="41" rx="3.4" ry="4.2" fill="#7c5a3a" />
+        <path d="M66.8 40 Q70 46 73.2 40" fill="none" stroke="#5a3d22" strokeWidth="0.6" />
+        <circle cx="70" cy="36.4" r="2.2" fill="#a07a52" />
+        <circle cx="69.1" cy="35.9" r="0.45" fill="#000" />
+        <circle cx="70.9" cy="35.9" r="0.45" fill="#000" />
+        <path d="M69 37.4 L71 37.4 L70 39.4 Z" fill="#f59e0b" />
+      </g>
+      <path className="ck-leaf-l" d="M62 46 V36 A8 8 0 0 1 70 28 V46 Z" fill="#8a5a33" stroke="#3a2112" strokeWidth="0.6" />
+      <path className="ck-leaf-r" d="M78 46 V36 A8 8 0 0 0 70 28 V46 Z" fill="#7a4b2a" stroke="#3a2112" strokeWidth="0.6" />
+      <circle cx="68.8" cy="38" r="0.7" fill="#d4a238" />
+      <circle cx="71.2" cy="38" r="0.7" fill="#d4a238" />
+
+      {/* ---------- ROOF BARGEBOARDS ---------- */}
+      <rect x="2" y="59" width="136" height="3.4" rx="1.4" fill="#3a2112" />
+      <path d="M4 61 L70 12 L136 61" fill="none" stroke="#3a2112" strokeWidth="6.4" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M4 61 L70 12 L136 61" fill="none" stroke="#7b4c2a" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M4 61 L70 12 L136 61" fill="none" stroke="#2d1a0d" strokeWidth="0.9" strokeDasharray="3 1.6" strokeLinejoin="round" />
+      {Array.from({ length: 9 }).map((_, i) => {
+        const t = 0.07 + i * 0.105;
+        const x = 4 + t * 66;
+        const y = 61 - t * 49 + 4.2;
         return (
-          <path
-            key={y}
-            d={`M${-hw} ${y} Q0 ${y + 4} ${hw} ${y}`}
-            fill="none"
-            stroke="rgba(0,0,0,0.4)"
-            strokeWidth="0.6"
-          />
+          <g key={i}>
+            <circle cx={x} cy={y} r="1.7" fill="#4a2c17" />
+            <circle cx={140 - x} cy={y} r="1.7" fill="#4a2c17" />
+          </g>
         );
       })}
-    </>
+
+      {/* ---------- FINIAL ---------- */}
+      <ellipse cx="70" cy="9" rx="3.2" ry="4" fill={`url(#${p}wood)`} stroke="#2d1a0d" strokeWidth="0.5" />
+      <circle cx="70" cy="3.4" r="1.9" fill="#a06a3a" stroke="#2d1a0d" strokeWidth="0.4" />
+      <rect x="68.4" y="12" width="3.2" height="2.4" fill="#d4a238" />
+
+      {/* ---------- DIAL ---------- */}
+      <circle cx="70" cy="108" r="23.5" fill={`url(#${p}gold)`} stroke="#5a3a0e" strokeWidth="0.6" />
+      <circle cx="70" cy="108" r="21.4" fill="#3a2112" />
+      <circle cx="70" cy="108" r="21" fill={`url(#${p}dial)`} />
+
+      {Array.from({ length: 60 }).map((_, i) => (
+        <line
+          key={i}
+          x1="70" y1={i % 5 === 0 ? 88.8 : 89.2}
+          x2="70" y2="90.3"
+          stroke="#3b2412"
+          strokeWidth={i % 5 === 0 ? 0.9 : 0.4}
+          transform={`rotate(${i * 6} 70 108)`}
+        />
+      ))}
+
+      {ROMAN.map((r, i) => {
+        const a = (i * 30 * Math.PI) / 180;
+        return (
+          <text
+            key={r + i}
+            x={70 + Math.sin(a) * 14}
+            y={108 - Math.cos(a) * 14 + 1.5}
+            textAnchor="middle"
+            fontSize="4.4"
+            fontWeight="700"
+            fontFamily="Georgia, 'Times New Roman', serif"
+            fill="#2d1a0d"
+          >
+            {r}
+          </text>
+        );
+      })}
+
+      {/* Hour hand (spade) */}
+      <g transform={`rotate(${(h % 12) * 30 + m * 0.5} 70 108)`}>
+        <line x1="70" y1="112" x2="70" y2="101" stroke="#1a0f08" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M70 94.8 C72.4 97.5 72.8 99.8 70 101.4 C67.2 99.8 67.6 97.5 70 94.8 Z" fill="#1a0f08" />
+      </g>
+
+      {/* Minute hand (needle with diamond) */}
+      <g transform={`rotate(${m * 6} 70 108)`}>
+        <line x1="70" y1="113" x2="70" y2="97" stroke="#1a0f08" strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M70 98 L71.3 94 L70 89.6 L68.7 94 Z" fill="#1a0f08" />
+      </g>
+
+      {/* Second hand */}
+      <g transform={`rotate(${s * 6} 70 108)`}>
+        <line x1="70" y1="113" x2="70" y2="89" stroke="#d97706" strokeWidth="0.7" strokeLinecap="round" />
+        <circle cx="70" cy="112.6" r="1.3" fill="#d97706" />
+      </g>
+
+      {/* Center cap */}
+      <circle cx="70" cy="108" r="2.2" fill={`url(#${p}gold)`} stroke="#5a3a0e" strokeWidth="0.3" />
+      <circle cx="70" cy="108" r="0.8" fill="#1a0f08" />
+    </svg>
   );
+};
+
+/* =====================================================================
+   FACE 2: MINIMAL WHITE
+   ===================================================================== */
+const MinimalFace = ({ h, m, s, p }) => (
+  <svg viewBox="0 0 200 200" className="w-16 h-16 lg:w-20 lg:h-20 overflow-visible">
+    <defs>
+      <radialGradient id={`${p}mface`} cx="0.5" cy="0.38" r="0.8">
+        <stop offset="0" stopColor="#ffffff" />
+        <stop offset="1" stopColor="#ebebeb" />
+      </radialGradient>
+      <filter id={`${p}mshadow`} x="-25%" y="-25%" width="150%" height="160%">
+        <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#000" floodOpacity="0.5" />
+      </filter>
+      <filter id={`${p}mhand`} x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="1.2" dy="2.2" stdDeviation="1.6" floodColor="#000" floodOpacity="0.28" />
+      </filter>
+    </defs>
+
+    {/* Body */}
+    <circle cx="100" cy="100" r="96" fill="#f4f4f4" filter={`url(#${p}mshadow)`} />
+    <circle cx="100" cy="100" r="96" fill={`url(#${p}mface)`} stroke="#d6d6d6" strokeWidth="1.5" />
+    <circle cx="100" cy="100" r="91" fill="none" stroke="#efefef" strokeWidth="1" />
+
+    {/* Markers */}
+    {Array.from({ length: 60 }).map((_, i) => {
+      const quarter = i % 15 === 0;
+      const hour = i % 5 === 0;
+      return (
+        <line
+          key={i}
+          x1="100"
+          y1="10"
+          x2="100"
+          y2={quarter ? 27 : hour ? 21 : 14}
+          stroke={hour ? '#111' : '#a8a8a8'}
+          strokeWidth={quarter ? 4.6 : hour ? 2.6 : 0.8}
+          strokeLinecap="round"
+          transform={`rotate(${i * 6} 100 100)`}
+        />
+      );
+    })}
+
+    {/* Wordmark */}
+    {/* <text
+      x="100" y="68" textAnchor="middle" fontSize="7" letterSpacing="3.5"
+      fontFamily="'Helvetica Neue', Helvetica, Arial, sans-serif" fill="#8c8c8c"
+    >
+      SIR
+    </text>
+    <text
+      x="100" y="142" textAnchor="middle" fontSize="4.6" letterSpacing="2"
+      fontFamily="'Helvetica Neue', Helvetica, Arial, sans-serif" fill="#b0b0b0"
+    >
+      MUR
+    </text> */}
+
+    {/* Hands */}
+    <g filter={`url(#${p}mhand)`}>
+      <g transform={`rotate(${(h % 12) * 30 + m * 0.5} 100 100)`}>
+        <line x1="100" y1="112" x2="100" y2="56" stroke="#111" strokeWidth="7" strokeLinecap="round" />
+      </g>
+      <g transform={`rotate(${m * 6} 100 100)`}>
+        <line x1="100" y1="115" x2="100" y2="30" stroke="#111" strokeWidth="4.6" strokeLinecap="round" />
+      </g>
+      <g transform={`rotate(${s * 6} 100 100)`}>
+        <line x1="100" y1="122" x2="100" y2="20" stroke="#111" strokeWidth="1.3" strokeLinecap="round" />
+        <circle cx="100" cy="30" r="2.6" fill="#111" />
+      </g>
+    </g>
+
+    {/* Center cap */}
+    <circle cx="100" cy="100" r="6.2" fill="#fff" stroke="#111" strokeWidth="2.6" />
+    <circle cx="100" cy="100" r="1.5" fill="#111" />
+  </svg>
+);
+
+/* =====================================================================
+   FACE 3: MATRIX TERMINAL
+   ===================================================================== */
+const MX_CHARS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789';
+const MX_COLS = Array.from({ length: 13 }, (_, c) => ({
+  x: 20 + c * 13.3,
+  dur: 4 + ((c * 37) % 7) * 0.7,
+  delay: -((c * 53) % 9) * 0.9,
+  chars: Array.from({ length: 8 }, (_, r) => MX_CHARS[(c * 7 + r * 11) % MX_CHARS.length]),
+}));
+
+const MatrixFace = ({ h, m, s, p }) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const mono = "'Courier New', ui-monospace, Menlo, monospace";
+
+  return (
+    <svg viewBox="0 0 200 200" className="w-16 h-16 lg:w-20 lg:h-20 overflow-visible">
+      <defs>
+        <clipPath id={`${p}mxclip`}>
+          <circle cx="100" cy="100" r="90" />
+        </clipPath>
+        <radialGradient id={`${p}mxvig`} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0.45" stopColor="rgba(0,0,0,0)" />
+          <stop offset="1" stopColor="rgba(0,0,0,0.9)" />
+        </radialGradient>
+        <filter id={`${p}mxglow`} x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="2.2" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Bezel */}
+      <circle cx="100" cy="100" r="97" fill="#021006" stroke="#0f3d1c" strokeWidth="2" />
+      <circle
+        className="mx-glow"
+        cx="100" cy="100" r="93.5"
+        fill="none" stroke="#00ff66" strokeOpacity="0.6" strokeWidth="1.6"
+        filter={`url(#${p}mxglow)`}
+      />
+      <circle cx="100" cy="100" r="90" fill="#010a04" />
+
+      {/* Digital rain */}
+      <g clipPath={`url(#${p}mxclip)`}>
+        {MX_COLS.map((col, ci) => (
+          <g
+            key={ci}
+            className="mx-col"
+            style={{ animationDuration: `${col.dur}s`, animationDelay: `${col.delay}s` }}
+          >
+            {col.chars.map((ch, r) => (
+              <text
+                key={r}
+                x={col.x}
+                y={r * 9}
+                textAnchor="middle"
+                fontSize="8"
+                fontFamily={mono}
+                fill={r === col.chars.length - 1 ? '#d6ffe4' : '#00ff66'}
+                opacity={0.1 + r * 0.1}
+              >
+                {ch}
+              </text>
+            ))}
+          </g>
+        ))}
+        {/* soft scan band */}
+        <rect className="mx-scan" x="0" y="0" width="200" height="14" fill="rgba(0,255,102,0.07)" />
+        {/* darken edges + center so hands stay readable */}
+        <circle cx="100" cy="100" r="90" fill={`url(#${p}mxvig)`} />
+        <circle cx="100" cy="100" r="58" fill="rgba(0,10,4,0.45)" />
+      </g>
+
+      {/* Hour ticks */}
+      {Array.from({ length: 12 }).map((_, i) => (
+        <line
+          key={i}
+          x1="100" y1="10" x2="100" y2={i % 3 === 0 ? 22 : 16}
+          stroke="#00ff66"
+          strokeWidth={i % 3 === 0 ? 2.6 : 1.4}
+          strokeLinecap="round"
+          opacity="0.9"
+          transform={`rotate(${i * 30} 100 100)`}
+          filter={`url(#${p}mxglow)`}
+        />
+      ))}
+
+      {/* Numerals */}
+      {[['12', 0], ['3', 90], ['6', 180], ['9', 270]].map(([t, deg]) => {
+        const a = (deg * Math.PI) / 180;
+        return (
+          <text
+            key={t}
+            x={100 + Math.sin(a) * 66}
+            y={100 - Math.cos(a) * 66 + 4}
+            textAnchor="middle"
+            fontSize="12"
+            fontWeight="700"
+            fontFamily={mono}
+            fill="#00ff66"
+            filter={`url(#${p}mxglow)`}
+          >
+            {t}
+          </text>
+        );
+      })}
+
+      {/* Digital readout */}
+      <text
+        x="100" y="136" textAnchor="middle" fontSize="9" letterSpacing="1.5"
+        fontFamily={mono} fill="#00ff66" opacity="0.85"
+      >
+        {pad(h)}:{pad(m)}:{pad(s)}
+      </text>
+
+      {/* Neon hands */}
+      <g filter={`url(#${p}mxglow)`}>
+        <g transform={`rotate(${(h % 12) * 30 + m * 0.5} 100 100)`}>
+          <line x1="100" y1="108" x2="100" y2="58" stroke="#00ff66" strokeWidth="5" strokeLinecap="round" />
+        </g>
+        <g transform={`rotate(${m * 6} 100 100)`}>
+          <line x1="100" y1="112" x2="100" y2="32" stroke="#7dffa8" strokeWidth="3.2" strokeLinecap="round" />
+        </g>
+        <g transform={`rotate(${s * 6} 100 100)`}>
+          <line x1="100" y1="118" x2="100" y2="22" stroke="#eafff0" strokeWidth="1.2" strokeLinecap="round" />
+          <circle cx="100" cy="26" r="2.6" fill="#fff" />
+        </g>
+      </g>
+
+      {/* Center cap */}
+      <circle cx="100" cy="100" r="5.4" fill="#021006" stroke="#00ff66" strokeWidth="2" />
+      <circle cx="100" cy="100" r="1.8" fill="#00ff66" />
+    </svg>
+  );
+};
+
+/* =====================================================================
+   FACE 4: CLASSIC 20TH CENTURY WALL CLOCK (static, no animation)
+   ===================================================================== */
+const ClassicFace = ({ h, m, s, p }) => {
+  const sans = "'Helvetica Neue', Helvetica, Arial, sans-serif";
+
+  return (
+    <svg viewBox="0 0 200 200" className="w-16 h-16 lg:w-20 lg:h-20 overflow-visible">
+      <defs>
+        <linearGradient id={`${p}cbezel`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#3f3f3f" />
+          <stop offset="0.5" stopColor="#0c0c0c" />
+          <stop offset="1" stopColor="#2c2c2c" />
+        </linearGradient>
+        <linearGradient id={`${p}cchrome`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f7f7f7" />
+          <stop offset="0.35" stopColor="#8f8f8f" />
+          <stop offset="0.65" stopColor="#ececec" />
+          <stop offset="1" stopColor="#6b6b6b" />
+        </linearGradient>
+        <radialGradient id={`${p}cdial`} cx="0.5" cy="0.42" r="0.62">
+          <stop offset="0" stopColor="#fffdf6" />
+          <stop offset="0.75" stopColor="#f3edd9" />
+          <stop offset="1" stopColor="#e2d9bd" />
+        </radialGradient>
+        <linearGradient id={`${p}cgloss`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="rgba(255,255,255,0.35)" />
+          <stop offset="1" stopColor="rgba(255,255,255,0)" />
+        </linearGradient>
+        <clipPath id={`${p}cclip`}>
+          <circle cx="100" cy="100" r="86.5" />
+        </clipPath>
+        <filter id={`${p}chand`} x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="1.4" dy="2.4" stdDeviation="1.5" floodColor="#000" floodOpacity="0.35" />
+        </filter>
+      </defs>
+
+      {/* Bakelite bezel + chrome ring */}
+      <circle cx="100" cy="100" r="98" fill={`url(#${p}cbezel)`} stroke="#000" strokeWidth="1" />
+      <circle cx="100" cy="100" r="92" fill={`url(#${p}cchrome)`} />
+      <circle cx="100" cy="100" r="88" fill="#121212" />
+
+      {/* Dial */}
+      <circle cx="100" cy="100" r="86.5" fill={`url(#${p}cdial)`} />
+
+      {/* Railroad minute track */}
+      <circle cx="100" cy="100" r="82" fill="none" stroke="#1a1a1a" strokeWidth="0.8" />
+      <circle cx="100" cy="100" r="78" fill="none" stroke="#1a1a1a" strokeWidth="0.8" />
+      {Array.from({ length: 60 }).map((_, i) => (
+        <line
+          key={i}
+          x1="100" y1="18" x2="100" y2={i % 5 === 0 ? 26 : 22}
+          stroke="#161616"
+          strokeWidth={i % 5 === 0 ? 2.2 : 0.9}
+          transform={`rotate(${i * 6} 100 100)`}
+        />
+      ))}
+
+      {/* Arabic numerals */}
+      {Array.from({ length: 12 }).map((_, i) => {
+        const n = i === 0 ? 12 : i;
+        const a = (i * 30 * Math.PI) / 180;
+        return (
+          <text
+            key={n}
+            x={100 + Math.sin(a) * 62}
+            y={100 - Math.cos(a) * 62 + 7}
+            textAnchor="middle"
+            fontSize="20"
+            fontWeight="700"
+            fontFamily={sans}
+            fill="#141414"
+          >
+            {n}
+          </text>
+        );
+      })}
+
+
+      {/* Hands */}
+      <g filter={`url(#${p}chand)`}>
+        {/* Hour (dauphine style with lume strip) */}
+        <g transform={`rotate(${(h % 12) * 30 + m * 0.5} 100 100)`}>
+          <path d="M100 50 L106 94 L103 108 L97 108 L94 94 Z" fill="#111" />
+          <path d="M100 60 L102.6 92 L97.4 92 Z" fill="#efe8cc" />
+        </g>
+        {/* Minute */}
+        <g transform={`rotate(${m * 6} 100 100)`}>
+          <path d="M100 26 L104.5 96 L102.5 112 L97.5 112 L95.5 96 Z" fill="#111" />
+          <path d="M100 38 L102.2 94 L97.8 94 Z" fill="#efe8cc" />
+        </g>
+        {/* Red sweep second hand with counterweight */}
+        <g transform={`rotate(${s * 6} 100 100)`}>
+          <line x1="100" y1="124" x2="100" y2="20" stroke="#c8102e" strokeWidth="1.3" strokeLinecap="round" />
+          <line x1="100" y1="100" x2="100" y2="124" stroke="#c8102e" strokeWidth="3.2" strokeLinecap="round" />
+          <circle cx="100" cy="36" r="3.6" fill="#c8102e" />
+        </g>
+      </g>
+
+      {/* Center cap */}
+      <circle cx="100" cy="100" r="5.4" fill="#c8102e" stroke="#7a0a1b" strokeWidth="0.7" />
+      <circle cx="100" cy="100" r="1.7" fill="#111" />
+
+      {/* Glass reflection */}
+      <g clipPath={`url(#${p}cclip)`}>
+        <ellipse
+          cx="78" cy="56" rx="48" ry="24"
+          transform="rotate(-28 78 56)"
+          fill={`url(#${p}cgloss)`}
+        />
+      </g>
+    </svg>
+  );
+};
+
+/* =====================================================================
+   ANALOG CLOCK (same time math as before, now picks a face)
+   ===================================================================== */
+const AnalogClock = ({ tz, label, face = 'cuckoo' }) => {
+  const time = new Date(new Date().toLocaleString("en-US", { timeZone: tz }));
+  const s = time.getSeconds();
+  const m = time.getMinutes();
+  const h = time.getHours();
+
+  const p = `ck${tz.replace(/[^a-zA-Z]/g, '')}-`;
 
   return (
     <div className="scale-125 lg:scale-150">
       <div className="scale-150 lg:scale-150 flex flex-col items-center gap-2">
-        <svg
-          viewBox="0 0 140 200"
-          className={`w-14 h-20 overflow-visible ${cuckooActive ? 'ck-on' : ''}`}
-          style={{ '--ck-n': cuckooCycles }}
-        >
-          <style>{CLOCK_CSS}</style>
+        <style>{CLOCK_CSS}</style>
 
-          <defs>
-            <linearGradient id={`${p}wood`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#8a5a33" />
-              <stop offset="1" stopColor="#4f2f19" />
-            </linearGradient>
-            <linearGradient id={`${p}gold`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#f7df8a" />
-              <stop offset="0.5" stopColor="#d4a238" />
-              <stop offset="1" stopColor="#8a5f17" />
-            </linearGradient>
-            <radialGradient id={`${p}dial`} cx="0.45" cy="0.4" r="0.7">
-              <stop offset="0" stopColor="#fffaf0" />
-              <stop offset="1" stopColor="#e6d7b5" />
-            </radialGradient>
-            <linearGradient id={`${p}cone`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#4a2a17" />
-              <stop offset="0.45" stopColor="#9a6a45" />
-              <stop offset="1" stopColor="#3a2112" />
-            </linearGradient>
-            <pattern id={`${p}plank`} width="5" height="10" patternUnits="userSpaceOnUse">
-              <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(0,0,0,0.28)" strokeWidth="0.6" />
-            </pattern>
-            <pattern id={`${p}plaster`} width="7" height="7" patternUnits="userSpaceOnUse">
-              <circle cx="1.5" cy="2" r="0.45" fill="rgba(60,40,20,0.35)" />
-              <circle cx="5" cy="5" r="0.35" fill="rgba(60,40,20,0.3)" />
-              <circle cx="4.5" cy="1" r="0.3" fill="rgba(255,255,255,0.55)" />
-            </pattern>
-          </defs>
-
-          {/* ---------- PENDULUM (behind base) ---------- */}
-          <g className="ck-pendulum">
-            <line x1="70" y1="141" x2="70" y2="164" stroke="#d4a238" strokeWidth="1.2" />
-            <circle cx="70" cy="171" r="7" fill={`url(#${p}gold)`} stroke="#7a5518" strokeWidth="0.8" />
-            <circle cx="70" cy="171" r="4.8" fill="none" stroke="rgba(90,55,10,0.6)" strokeWidth="0.6" />
-            <path d="M70 166 Q73.2 171 70 176 Q66.8 171 70 166 Z" fill="#7a5518" />
-          </g>
-
-          {/* ---------- HANGING PINE-CONE WEIGHTS ---------- */}
-          <g className="ck-weight">
-            <g transform="translate(36 150)"><Cone /></g>
-          </g>
-          <g className="ck-weight" style={{ animationDelay: '-1.4s' }}>
-            <g transform="translate(104 150)"><Cone /></g>
-          </g>
-
-          {/* ---------- CHALET BODY ---------- */}
-          {/* upper story: carved planks */}
-          <rect x="16" y="58" width="108" height="28" fill={`url(#${p}wood)`} />
-          <rect x="16" y="58" width="108" height="28" fill={`url(#${p}plank)`} />
-          {/* lower story: speckled plaster with timber frame */}
-          <rect x="16" y="86" width="108" height="47" fill="#cdbd9b" />
-          <rect x="16" y="86" width="108" height="47" fill={`url(#${p}plaster)`} />
-          <rect x="16" y="86" width="4" height="47" fill="#4a2c17" />
-          <rect x="120" y="86" width="4" height="47" fill="#4a2c17" />
-          <rect x="16" y="86" width="108" height="3" fill="#4a2c17" />
-          <line x1="20" y1="131" x2="42" y2="116" stroke="#5a3820" strokeWidth="1.6" />
-          <line x1="120" y1="131" x2="98" y2="116" stroke="#5a3820" strokeWidth="1.6" />
-          {/* shadow under the roof overhang */}
-          <rect x="16" y="62" width="108" height="5" fill="rgba(0,0,0,0.25)" />
-
-          {/* ---------- DANCER WINDOW ---------- */}
-          <path d="M58 80 V66 Q58 60 70 60 Q82 60 82 66 V80 Z" fill="#1b0f07" stroke="#d4a238" strokeWidth="1" />
-          <g className="ck-dancer">
-            <circle cx="65" cy="68.6" r="1.7" fill="#f0c9a0" />
-            <path d="M62.4 79 L65 71 L67.6 79 Z" fill="#b91c1c" />
-            <rect x="63.6" y="70.4" width="2.8" height="2" fill="#fff" opacity="0.8" />
-          </g>
-          <g className="ck-dancer" style={{ animationDelay: '-0.8s' }}>
-            <circle cx="75" cy="68.6" r="1.7" fill="#f0c9a0" />
-            <path d="M72.4 79 L75 71 L77.6 79 Z" fill="#2563eb" />
-            <rect x="73.8" y="66.4" width="2.4" height="1" rx="0.5" fill="#2d1a0d" />
-          </g>
-          <ellipse cx="70" cy="79.6" rx="10" ry="1.2" fill="#6b4226" />
-
-          {/* ---------- UPPER SIDE WINDOWS ---------- */}
-          {[24, 102].map((x) => (
-            <g key={`u${x}`}>
-              <rect x={x - 3} y="64" width="3" height="12" fill="#5a3820" />
-              <rect x={x + 14} y="64" width="3" height="12" fill="#5a3820" />
-              <rect x={x} y="64" width="14" height="12" fill="#2a3a4a" stroke="#e8dcc0" strokeWidth="1" />
-              <line x1={x + 7} y1="64" x2={x + 7} y2="76" stroke="#e8dcc0" strokeWidth="0.8" />
-              <line x1={x} y1="70" x2={x + 14} y2="70" stroke="#e8dcc0" strokeWidth="0.8" />
-              <rect x={x} y="64" width="14" height="12" fill="rgba(255,255,255,0.08)" />
-            </g>
-          ))}
-
-          {/* ---------- BALCONY RAILING ---------- */}
-          <rect x="14" y="80" width="112" height="2.2" rx="1" fill="#3a2112" />
-          {Array.from({ length: 19 }).map((_, i) => (
-            <line key={i} x1={20 + i * 5.7} y1="82" x2={20 + i * 5.7} y2="86" stroke="#3a2112" strokeWidth="1.2" strokeLinecap="round" />
-          ))}
-          <rect x="14" y="85.4" width="112" height="1.8" rx="0.8" fill="#3a2112" />
-
-          {/* ---------- LOWER SIDE WINDOWS + FLOWER BOXES ---------- */}
-          {[24, 102].map((x) => (
-            <g key={`l${x}`}>
-              <rect x={x - 3} y="96" width="3" height="18" fill="#5a3820" />
-              <rect x={x + 14} y="96" width="3" height="18" fill="#5a3820" />
-              <rect x={x} y="96" width="14" height="18" fill="#2a3a4a" stroke="#e8dcc0" strokeWidth="1" />
-              <line x1={x + 7} y1="96" x2={x + 7} y2="114" stroke="#e8dcc0" strokeWidth="0.8" />
-              <line x1={x} y1="105" x2={x + 14} y2="105" stroke="#e8dcc0" strokeWidth="0.8" />
-              <rect x={x - 2} y="114" width="18" height="4" rx="0.8" fill="#5a3820" />
-              {[0, 1, 2, 3, 4].map((f) => (
-                <circle key={f} cx={x + f * 3.5} cy="113.4" r="1.3" fill={f % 2 ? '#f472b6' : '#dc2626'} />
-              ))}
-            </g>
-          ))}
-
-          {/* ---------- BASE PLATFORM ---------- */}
-          <path d="M6 133 Q70 128 134 133 L138 141 Q70 148 2 141 Z" fill={`url(#${p}wood)`} stroke="#2d1a0d" strokeWidth="0.8" />
-          <path d="M6 133 Q70 128 134 133" fill="none" stroke="#4d7c2f" strokeWidth="1.8" strokeLinecap="round" />
-
-          {/* ---------- GABLE FACE ---------- */}
-          <polygon points="10,60 70,17 130,60" fill={`url(#${p}wood)`} />
-          <polygon points="10,60 70,17 130,60" fill={`url(#${p}plank)`} />
-
-          {/* ---------- CUCKOO DOOR ---------- */}
-          <path d="M60 47 V36 A10 10 0 0 1 80 36 V47 Z" fill="none" stroke="#d4a238" strokeWidth="1.2" />
-          <path d="M62 46 V36 A8 8 0 0 1 78 36 V46 Z" fill="#1a0d05" />
-          {/* the cuckoo */}
-          <g className="ck-bird">
-            <ellipse cx="70" cy="41" rx="3.4" ry="4.2" fill="#7c5a3a" />
-            <path d="M66.8 40 Q70 46 73.2 40" fill="none" stroke="#5a3d22" strokeWidth="0.6" />
-            <circle cx="70" cy="36.4" r="2.2" fill="#a07a52" />
-            <circle cx="69.1" cy="35.9" r="0.45" fill="#000" />
-            <circle cx="70.9" cy="35.9" r="0.45" fill="#000" />
-            <path d="M69 37.4 L71 37.4 L70 39.4 Z" fill="#f59e0b" />
-          </g>
-          {/* door leaves */}
-          <path className="ck-leaf-l" d="M62 46 V36 A8 8 0 0 1 70 28 V46 Z" fill="#8a5a33" stroke="#3a2112" strokeWidth="0.6" />
-          <path className="ck-leaf-r" d="M78 46 V36 A8 8 0 0 0 70 28 V46 Z" fill="#7a4b2a" stroke="#3a2112" strokeWidth="0.6" />
-          <circle cx="68.8" cy="38" r="0.7" fill="#d4a238" />
-          <circle cx="71.2" cy="38" r="0.7" fill="#d4a238" />
-
-          {/* ---------- ROOF BARGEBOARDS ---------- */}
-          <rect x="2" y="59" width="136" height="3.4" rx="1.4" fill="#3a2112" />
-          <path d="M4 61 L70 12 L136 61" fill="none" stroke="#3a2112" strokeWidth="6.4" strokeLinejoin="round" strokeLinecap="round" />
-          <path d="M4 61 L70 12 L136 61" fill="none" stroke="#7b4c2a" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
-          <path d="M4 61 L70 12 L136 61" fill="none" stroke="#2d1a0d" strokeWidth="0.9" strokeDasharray="3 1.6" strokeLinejoin="round" />
-          {/* scalloped carving under the edge */}
-          {Array.from({ length: 9 }).map((_, i) => {
-            const t = 0.07 + i * 0.105;
-            const x = 4 + t * 66;
-            const y = 61 - t * 49 + 4.2;
-            return (
-              <g key={i}>
-                <circle cx={x} cy={y} r="1.7" fill="#4a2c17" />
-                <circle cx={140 - x} cy={y} r="1.7" fill="#4a2c17" />
-              </g>
-            );
-          })}
-
-          {/* ---------- FINIAL ---------- */}
-          <ellipse cx="70" cy="9" rx="3.2" ry="4" fill={`url(#${p}wood)`} stroke="#2d1a0d" strokeWidth="0.5" />
-          <circle cx="70" cy="3.4" r="1.9" fill="#a06a3a" stroke="#2d1a0d" strokeWidth="0.4" />
-          <rect x="68.4" y="12" width="3.2" height="2.4" fill="#d4a238" />
-
-          {/* ---------- DIAL ---------- */}
-          <circle cx="70" cy="108" r="23.5" fill={`url(#${p}gold)`} stroke="#5a3a0e" strokeWidth="0.6" />
-          <circle cx="70" cy="108" r="21.4" fill="#3a2112" />
-          <circle cx="70" cy="108" r="21" fill={`url(#${p}dial)`} />
-
-          {/* minute track */}
-          {Array.from({ length: 60 }).map((_, i) => (
-            <line
-              key={i}
-              x1="70" y1={i % 5 === 0 ? 88.8 : 89.2}
-              x2="70" y2="90.3"
-              stroke="#3b2412"
-              strokeWidth={i % 5 === 0 ? 0.9 : 0.4}
-              transform={`rotate(${i * 6} 70 108)`}
-            />
-          ))}
-
-          {/* Roman numerals */}
-          {ROMAN.map((r, i) => {
-            const a = (i * 30 * Math.PI) / 180;
-            return (
-              <text
-                key={r + i}
-                x={70 + Math.sin(a) * 14}
-                y={108 - Math.cos(a) * 14 + 1.5}
-                textAnchor="middle"
-                fontSize="4.4"
-                fontWeight="700"
-                fontFamily="Georgia, 'Times New Roman', serif"
-                fill="#2d1a0d"
-              >
-                {r}
-              </text>
-            );
-          })}
-
-          {/* Hour hand (spade) */}
-          <g transform={`rotate(${(h % 12) * 30 + m * 0.5} 70 108)`}>
-            <line x1="70" y1="112" x2="70" y2="101" stroke="#1a0f08" strokeWidth="1.8" strokeLinecap="round" />
-            <path d="M70 94.8 C72.4 97.5 72.8 99.8 70 101.4 C67.2 99.8 67.6 97.5 70 94.8 Z" fill="#1a0f08" />
-          </g>
-
-          {/* Minute hand (needle with diamond) */}
-          <g transform={`rotate(${m * 6} 70 108)`}>
-            <line x1="70" y1="113" x2="70" y2="97" stroke="#1a0f08" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M70 98 L71.3 94 L70 89.6 L68.7 94 Z" fill="#1a0f08" />
-          </g>
-
-          {/* Second hand */}
-          <g transform={`rotate(${s * 6} 70 108)`}>
-            <line x1="70" y1="113" x2="70" y2="89" stroke="#d97706" strokeWidth="0.7" strokeLinecap="round" />
-            <circle cx="70" cy="112.6" r="1.3" fill="#d97706" />
-          </g>
-
-          {/* Center cap */}
-          <circle cx="70" cy="108" r="2.2" fill={`url(#${p}gold)`} stroke="#5a3a0e" strokeWidth="0.3" />
-          <circle cx="70" cy="108" r="0.8" fill="#1a0f08" />
-        </svg>
+        {face === 'minimal' && <MinimalFace h={h} m={m} s={s} p={p} />}
+        {face === 'matrix' && <MatrixFace h={h} m={m} s={s} p={p} />}
+        {face === 'classic' && <ClassicFace h={h} m={m} s={s} p={p} />}
+        {face !== 'minimal' && face !== 'matrix' && face !== 'classic' && (
+          <CuckooFace h={h} m={m} s={s} p={p} />
+        )}
 
         <span className="text-[9px] font-bold text-gray-500 uppercase tracking-widest">
           {label.split('/')[1].replace(/_/g, ' ')}
@@ -317,6 +684,8 @@ const AnalogClock = ({ tz, label }) => {
     </div>
   );
 };
+
+
 const OverlayItem = ({ 
   className = "",
   title,
@@ -1017,19 +1386,10 @@ useEffect(() => {
 const [is24Hour, setIs24Hour] = useState(true); 
 const [showMainClockMenu, setShowMainClockMenu] = useState(false);
 
-// Unique handler for the center digital clock
-// const handleMainClockHoldStart = () => {
-//   mainClockHoldTimerRef.current = setTimeout(() => {
-//     setShowMainClockMenu( true);
-//   }, 500);
-// };
 
-// const handleMainClockHoldEnd = () => {
-//   clearTimeout(mainClockHoldTimerRef.current);
+// const handleMainClockDoubleClick = () => {
+//   setShowMainClockMenu(!showMainClockMenu);
 // };
-const handleMainClockDoubleClick = () => {
-  setShowMainClockMenu(!showMainClockMenu);
-};
 
 
 // working timezones
@@ -1039,6 +1399,11 @@ const [tzLeft, setTzLeft] = useState('America/Chicago'); // CST
 const [tzRight, setTzRight] = useState('Europe/Paris');   // CET
 const [activeClockSide, setActiveClockSide] = useState(null); // 'left' or 'right'
 const [isChangingTz, setIsChangingTz] = useState(false);  
+//new11/27/26
+const [clockFaceLeft, setClockFaceLeft] = useState('cuckoo');
+const [clockFaceRight, setClockFaceRight] = useState('cuckoo');
+const [isChangingFace, setIsChangingFace] = useState(false);
+//
 const TIMEZONES = [
   // --- NORTH AMERICA ---
   { label: "MST (Denver)", value: "America/Denver" },
@@ -1066,51 +1431,10 @@ const TIMEZONES = [
 ];
 
 
-// Unique handlers to avoid conflict with your window dragging
-// const handleClockHoldStart = (side) => {
-//   clockHoldTimerRef.current = setTimeout(() => {
-//     setActiveClockSide(side);
-//   }, 300); // 0.5s hold to trigger
-// };
-
-// const handleClockHoldEnd = () => {
-//   clearTimeout(clockHoldTimerRef.current);
-// };
 const handleClockDoubleClick = (side) => {
   setActiveClockSide(side);
 };
-// Analog Hand Helper
-// const AnalogClock = ({ tz, label }) => {
-//   const time = new Date(new Date().toLocaleString("en-US", { timeZone: tz }));
-//   const s = time.getSeconds();
-//   const m = time.getMinutes();
-//   const h = time.getHours();
 
-//   return (
-//     <div className="scale-125 lg:scale-150">
-    
-//     <div className="scale-150 lg:scale-150 flex flex-col items-center gap-2">
-//       <div className="relative w-14 h-14 rounded-full border border-white/20 bg-white/5 shadow-inner">
-//         {/* Hour Hand */}
-//         <div className="absolute bottom-1/2 left-1/2 w-1 h-3 bg-white/80 rounded-full origin-bottom -translate-x-1/2"
-//              style={{ transform: `translateX(-50%) rotate(${(h % 12) * 30 + m * 0.5}deg)` }} />
-//         {/* Minute Hand */}
-//         <div className="absolute bottom-1/2 left-1/2 w-0.5 h-5 bg-white/90 rounded-full origin-bottom -translate-x-1/2"
-//              style={{ transform: `translateX(-50%) rotate(${m * 6}deg)` }} />
-//              {/* Second Hand */}
-//         <div className="absolute bottom-1/2 left-1/2 w-[1px] h-6 bg-yellow-500 origin-bottom -translate-x-1/2"
-//              style={{ transform: `translateX(-50%) rotate(${s * 6}deg)`, zIndex: 10 }} />
-//         {/* Center Dot */}
-//         <div className="absolute top-1/2 left-1/2 w-1 h-1 bg-yellow-500 rounded-full -translate-x-1/2 -translate-y-1/2" />
-//       </div>
-//       <span className="text-[9px] font-bold text-gray-500 uppercase tracking-widest">
-//           {label.split('/')[1].replace(/_/g, ' ')}
-
-//       </span>
-//     </div>
-//   </div>
-//   );
-// };
 
 const hourMinute = currentSystemTime.toLocaleTimeString([], {
   hour: '2-digit',
@@ -1118,16 +1442,16 @@ const hourMinute = currentSystemTime.toLocaleTimeString([], {
   hour12: !is24Hour,
 });
 
-const amPm = !is24Hour
-  ? currentSystemTime
-      .toLocaleTimeString([], {
-        hour: 'numeric',
-        hour12: true,
-      })
-      .replace(/\d/g, '')
-      .trim()
-  : '';
-const cleanHourMinute = hourMinute.replace(/\s?(AM|PM)$/i, '');
+// const amPm = !is24Hour
+//   ? currentSystemTime
+//       .toLocaleTimeString([], {
+//         hour: 'numeric',
+//         hour12: true,
+//       })
+//       .replace(/\d/g, '')
+//       .trim()
+//   : '';
+// const cleanHourMinute = hourMinute.replace(/\s?(AM|PM)$/i, '');
 
 
 
@@ -1374,7 +1698,7 @@ style={{
     
 
     {/* PANEL 1: SYSTEM TIME + DUAL ANALOG */}
-<div className="bg-black/70 p-20 lg:p-36 mx-2 lg:mx-24 mt-4 lg:mt-24 pt-24 lg:pt-48 rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[250px] relative overflow-hidden  col-span-2"
+<div className="bg-black/70 p-16 lg:p-36 mx-2 lg:mx-24 mt-4 lg:mt-24 pt-16 lg:pt-48 rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[250px] relative overflow-hidden  col-span-2"
 >
   {/* <h3 className="text-white font-bold mb-4 uppercase tracking-widest text-[10px] opacity-40">Global System Time</h3> */}
   
@@ -1389,35 +1713,51 @@ style={{
       className="cursor-pointer transition-transform active:scale-110 scale-150"
       onDoubleClick={() => handleClockDoubleClick('left')}
     >
-      <AnalogClock tz={tzLeft} label={tzLeft} />
+      <AnalogClock tz={tzLeft} label={tzLeft} face={clockFaceLeft} />
     </div>
 
     {/* CENTER DIGITAL (Hold to toggle 12/24h) */}
-    <div 
-      className="flex-1 cursor-pointer select-none py-4"
-      onDoubleClick={handleMainClockDoubleClick}
-      draggable={false}
-  onPointerDownCapture={(e) => e.stopPropagation()}
-  onMouseDownCapture={(e) => e.stopPropagation()}
-  onTouchStartCapture={(e) => e.stopPropagation()}
-    >
-      <div className="pt-4 text-[8rem] lg:text-[12rem] font-mono text-white tracking-tighter">
-        {cleanHourMinute}
+ 
+     
 
-        {!is24Hour && (
-    <span className="text-5xl ml-3">
-      {amPm}
-    </span>
-  )}
-        {/* <span className="text-8xl text-yellow-500 ml-3">
-          {currentSystemTime.toLocaleTimeString([], { second: '2-digit' })}
-        </span> */}
+        <div className="px-12 lg:px-0  ">
+
+  <div className="weather-card-full-cycle lg:w-[450px] w-[320px]">
+        <div className="bg-dawn" />
+        <div className="bg-day" />
+        <div className="bg-night" />
+        <div className="card-header header-dawn">
+          <div className="title-group">
+            <div className="status-text">Dawn</div>
+            <div className="subtitle-text">Golden Hour</div>
+          </div>
+          <div className="temperature-text">25 C°</div>
+        </div>
+        <div className="card-header header-day">
+          <div className="title-group">
+            <div className="status-text">Day</div>
+            <div className="subtitle-text">Clear Sky</div>
+          </div>
+          <div className="temperature-text">32 C°</div>
+        </div>
+        <div className="card-header header-night">
+          <div className="title-group">
+            <div className="status-text">Night</div>
+            <div className="subtitle-text">Full Moon</div>
+          </div>
+          <div className="temperature-text">18 C°</div>
+        </div>
+        <div className="orbit-system">
+          <div className="orbit-path" />
+          <div className="celestial-pivot">
+            <div className="celestial-body" />
+          </div>
+        </div>
       </div>
-      <p className="text-gray-500 text-[40px] lg:text-[50px] mt-2 uppercase transform translate-y-[50px] ">
-        {currentSystemTime.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-      </p>
-    </div>
+        </div>
 
+        
+ 
     {/* RIGHT ANALOG (With Second Hand) */}
     <div 
       className="cursor-pointer transition-transform active:scale-110 scale-150"
@@ -1427,7 +1767,7 @@ style={{
   onMouseDownCapture={(e) => e.stopPropagation()}
   onTouchStartCapture={(e) => e.stopPropagation()}
     >
-      <AnalogClock tz={tzRight} label={tzRight} />
+      <AnalogClock tz={tzRight} label={tzRight} face={clockFaceRight} />
     </div>
   </div>
 
@@ -1461,7 +1801,7 @@ style={{
 
 
   {/* GLASSMORPHISM TOOLTIP (Triggered by doubleclick) */}
-  {activeClockSide && !isChangingTz && (
+  {activeClockSide && !isChangingTz && !isChangingFace && (
     <div 
       className="scale-150 absolute  top-12 lg:top-20 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex items-center gap-2 animate-in zoom-in-90 duration-200 min-w-[180px] justify-center select-none"
       style={{ zIndex: 100 }}
@@ -1475,9 +1815,19 @@ style={{
           e.stopPropagation();
           setIsChangingTz(true);
         }}
-        className="px-4 py-2 bg-yellow-500 text-black rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-all"
+        className="px-4 py-2 bg-yellow-500 text-black rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-all whitespace-nowrap"
       >
         Change Analog Clock Timezone
+      </button>
+
+      <button 
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsChangingFace(true);
+        }}
+        className="px-4 py-2 bg-yellow-500 text-black rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-all whitespace-nowrap"
+      >
+        Change Clock Face
       </button>
       
       <div className="h-6 w-[1px] bg-white/20 mx-1" />
@@ -1518,6 +1868,47 @@ style={{
         </div>
         <button 
           onClick={() => setIsChangingTz(false)}
+          className="w-full mt-4 py-2 text-[10px] text-gray-400 hover:text-white uppercase font-black"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  )}
+
+  {/* CLOCK FACE SELECTION SCREEN */}
+  {isChangingFace && (
+    <div className="absolute inset-0 z-[110] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md"
+    draggable={false}
+  onPointerDownCapture={(e) => e.stopPropagation()}
+  onMouseDownCapture={(e) => e.stopPropagation()}
+  onTouchStartCapture={(e) => e.stopPropagation()}>
+      <div className="bg-white/10 backdrop-blur-2xl border border-white/20 p-5 rounded-3xl w-full max-w-[320px] shadow-2xl">
+        <h4 className="text-white text-[10px] font-bold mb-4 uppercase opacity-50 tracking-widest text-center">Select Clock Face</h4>
+        <div className="grid gap-2 max-h-[260px] overflow-y-auto pr-2 custom-tz-scrollbar">
+          {CLOCK_FACES.map((face) => {
+            const current = activeClockSide === 'left' ? clockFaceLeft : clockFaceRight;
+            return (
+              <button
+                key={face.value}
+                onClick={() => {
+                  if (activeClockSide === 'left') setClockFaceLeft(face.value);
+                  else setClockFaceRight(face.value);
+                  setIsChangingFace(false);
+                  setActiveClockSide(null);
+                }}
+                className={`text-left px-4 py-2 rounded-xl text-white hover:bg-yellow-500 hover:text-black transition-all border ${
+                  current === face.value ? 'border-yellow-500' : 'border-white/5'
+                }`}
+              >
+                <span className="block text-lg font-medium">{face.label}</span>
+                <span className="block text-xs opacity-70 mt-0.5 leading-snug">{face.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button 
+          onClick={() => setIsChangingFace(false)}
           className="w-full mt-4 py-2 text-[10px] text-gray-400 hover:text-white uppercase font-black"
         >
           Cancel
@@ -1621,53 +2012,7 @@ style={{
   </div>
 </div>
     {/* NEW SUB-PANEL B (Right) */}
-    <div 
-      className="bg-black/70 mx-4 lg:mx-0 rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[300px]"
-      draggable={false}
-      onPointerDownCapture={(e) => e.stopPropagation()}
-      onMouseDownCapture={(e) => e.stopPropagation()}
-      onTouchStartCapture={(e) => e.stopPropagation()}
-    >
-     
-
-        <div>
-
-  <div className="weather-card-full-cycle">
-        <div className="bg-dawn" />
-        <div className="bg-day" />
-        <div className="bg-night" />
-        <div className="card-header header-dawn">
-          <div className="title-group">
-            <div className="status-text">Dawn</div>
-            <div className="subtitle-text">Golden Hour</div>
-          </div>
-          <div className="temperature-text">25 C°</div>
-        </div>
-        <div className="card-header header-day">
-          <div className="title-group">
-            <div className="status-text">Day</div>
-            <div className="subtitle-text">Clear Sky</div>
-          </div>
-          <div className="temperature-text">32 C°</div>
-        </div>
-        <div className="card-header header-night">
-          <div className="title-group">
-            <div className="status-text">Night</div>
-            <div className="subtitle-text">Full Moon</div>
-          </div>
-          <div className="temperature-text">18 C°</div>
-        </div>
-        <div className="orbit-system">
-          <div className="orbit-path" />
-          <div className="celestial-pivot">
-            <div className="celestial-body" />
-          </div>
-        </div>
-      </div>
-
-        </div>
-    </div>
-
+  
     <hr className="border-white/10 mx-16 my-4 col-span-2" />
 
 
