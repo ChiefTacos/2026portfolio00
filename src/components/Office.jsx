@@ -190,7 +190,7 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
 
   return (
     <div
-      className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl text-left text-white select-none flex flex-col"
+      className="lg:scale-110 relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl text-left text-white select-none flex flex-col"
       style={{
         width,
         height,
@@ -205,26 +205,33 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
         <span className="text-[9px] uppercase tracking-widest opacity-40">Double-click to flip back</span>
       </div>
 
-      <div className="relative flex-1 min-h-0 flex flex-col lg:flex-row gap-2 px-3 pb-3">
+      <div className="relative flex-1 min-h-0 flex gap-2 px-2 lg:px-3 pb-3">
         {/* DAY LIST */}
-        <div className="lg:w-[40%] max-h-[38%] lg:max-h-none overflow-y-auto pr-1 space-y-1 custom-tz-scrollbar">
+        <div className="w-[24%] lg:w-[40%] shrink-0 overflow-y-auto pr-1 space-y-1 custom-tz-scrollbar">
           {forecast.map((d, i) => (
             <button
               key={i}
               data-wx-nodbl
               onMouseEnter={() => setSel(i)}
               onClick={() => setSel(i)}
-              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition-all ${
+              className={`w-full flex items-center gap-1.5 lg:gap-2 px-2 lg:px-2.5 py-1.5 rounded-xl border text-xs transition-all ${
                 i === sel
                   ? 'bg-white/20 border-yellow-500/70'
                   : 'bg-white/5 border-white/5 hover:bg-white/10'
               }`}
             >
-              <span className="w-12 font-bold text-left">{d.label}</span>
+              <span className="w-10 lg:w-12 font-bold text-left">{d.label}</span>
               <WxIcon type={d.cond} className="w-5 h-5 shrink-0" />
-              <span className="w-8 text-[10px] text-sky-300 text-left">{d.precip}%</span>
-              <span className="w-6 text-right opacity-60">{d.lo}°</span>
-              <div className="relative flex-1 h-1 rounded-full bg-white/15 min-w-[28px]">
+
+              {/* mobile: compact high / low */}
+              <span className="ml-auto lg:hidden font-bold">
+                {d.hi}°<span className="ml-1 font-normal opacity-50">{d.lo}°</span>
+              </span>
+
+              {/* desktop: precip + range bar */}
+              <span className="hidden lg:block w-8 text-[10px] text-sky-300 text-left">{d.precip}%</span>
+              <span className="hidden lg:block w-6 text-right opacity-60">{d.lo}°</span>
+              <div className="hidden lg:block relative flex-1 h-1 rounded-full bg-white/15 min-w-[28px]">
                 <div
                   className="absolute h-full rounded-full bg-gradient-to-r from-sky-300 to-amber-300"
                   style={{
@@ -233,22 +240,22 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
                   }}
                 />
               </div>
-              <span className="w-6 font-bold">{d.hi}°</span>
+              <span className="hidden lg:block w-6 font-bold">{d.hi}°</span>
             </button>
           ))}
         </div>
 
         {/* DAY DETAILS */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2 overflow-y-auto custom-tz-scrollbar">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-bold">{day.long}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-sm font-bold truncate">{day.long}</div>
               <div className="text-[11px] opacity-70">{day.condLabel}</div>
             </div>
-            <WxIcon type={day.cond} className="w-10 h-10" />
+            <WxIcon type={day.cond} className="w-10 h-10 shrink-0" />
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-1.5">
             {[
               ['High / Low', `${day.hi}° / ${day.lo}°`],
               ['Wind', `${day.wind} km/h ${day.windDir}`],
@@ -296,7 +303,6 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
     </div>
   );
 };
-
 
 // cuckoo clock
 const CLOCK_CSS = `
@@ -1671,8 +1677,9 @@ const handleClockDoubleClick = (side) => {
 // new 11/27/26
 // --- WEATHER FLIP / FORECAST ---
 const [weatherExpanded, setWeatherExpanded] = useState(false);
+const [weatherPanelTall, setWeatherPanelTall] = useState(false); // panel grows early, shrinks mid-flip
 const [weatherFlipPhase, setWeatherFlipPhase] = useState('idle'); // 'idle' | 'out' | 'in'
-const [weatherSize, setWeatherSize] = useState({ w: 0, h: 0 });
+const [weatherSize, setWeatherSize] = useState({ w: 0, h: 0, pad: 48 });
 const weatherCardRef = useRef(null);
 const weatherPanelRef = useRef(null);
 const weatherForecast = useMemo(() => buildMockForecast(), []);
@@ -1680,29 +1687,35 @@ const weatherForecast = useMemo(() => buildMockForecast(), []);
 const handleWeatherFlip = () => {
   if (weatherFlipPhase !== 'idle') return;
   if (!weatherExpanded && weatherCardRef.current) {
-    // Measure the card as it appears on screen: +50% wide, +100% tall
     const rect = weatherCardRef.current.getBoundingClientRect();
+    const isLg = window.matchMedia('(min-width: 1024px)').matches;
     const panelW = weatherPanelRef.current ? weatherPanelRef.current.clientWidth - 16 : Infinity;
+
     setWeatherSize({
-      w: Math.min(Math.round(rect.width * 1.5), panelW),
-      h: Math.round(rect.height * 2),
+      w: isLg ? Math.min(Math.round(rect.width * 1.5), panelW) : panelW,
+      // desktop: exactly 200% of the card. Mobile / under lg: the card stacks
+      // its list + details vertically, so give it a taller minimum.
+      h: isLg
+        ? Math.round(rect.height * 2)
+        : Math.min(Math.max(Math.round(rect.height * 2), 670), 790),
+      pad: isLg ? 72 : 196, // breathing room above/below the card inside the panel
     });
+    setWeatherPanelTall(true); // start growing the panel right away
   }
   setWeatherFlipPhase('out');
 };
 
-// First half of the flip finishes -> swap cards -> second half plays
 const handleWeatherFlipEnd = (e) => {
   if (e.target !== e.currentTarget) return;
   if (!e.animationName.startsWith('wx-flip')) return;
   if (weatherFlipPhase === 'out') {
+    if (weatherExpanded) setWeatherPanelTall(false); // collapsing: shrink panel as the weather card flips back in
     setWeatherExpanded((v) => !v);
     setWeatherFlipPhase('in');
   } else if (weatherFlipPhase === 'in') {
     setWeatherFlipPhase('idle');
   }
 };
-
 
 
 
@@ -1948,12 +1961,12 @@ style={{
         ============================================================ */}
     
 
-    {/* PANEL 1: SYSTEM TIME + DUAL ANALOG */}
 {/* PANEL 1: SYSTEM TIME + DUAL ANALOG */}
 <div
   ref={weatherPanelRef}
-  style={weatherExpanded ? { minHeight: weatherSize.h + 48 } : undefined}
-  className="bg-black/70 p-16 lg:p-36 mx-2 lg:mx-24 mt-4 lg:mt-24 pt-16 lg:pt-48 rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[250px] relative overflow-hidden  col-span-2"
+  style={weatherPanelTall ? { minHeight: weatherSize.h + weatherSize.pad } : undefined}
+  className="bg-black/70 p-16 lg:p-36 mx-2 lg:mx-24 mt-4 lg:mt-24 pt-36 lg:pt-64 pb-36 lg:pb-48 
+   rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[250px] relative overflow-hidden  col-span-2 transition-[min-height] duration-300 ease-out"
 >
   <style>{WEATHER_CSS}</style>
   {/* <h3 className="text-white font-bold mb-4 uppercase tracking-widest text-[10px] opacity-40">Global System Time</h3> */}
@@ -1973,7 +1986,7 @@ style={{
     </div>
 
     {/* CENTER Weather WIDGET (double-click to flip) */}
-    <div className="px-12 lg:px-0 scale-100 lg:scale-125 ">
+    <div className="px-12 lg:px-0 ">
       <div
         ref={weatherCardRef}
         className={`w-fit touch-manipulation ${weatherExpanded ? 'invisible' : ''} ${
