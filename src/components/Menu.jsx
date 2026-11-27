@@ -1097,16 +1097,18 @@ Click on Song Title for Music App                    </p>
               </label>
               </a>
               </div>
+
+
               {/* Home Item */}
                    <a href="#" className=" " onClick={(event) => {
 event.preventDefault();
     spawnCoin(event);
 
        // 1. Force state to Section 1 if not already there
-                if (section !== 1) {
-                  onSectionChange(1);
-                }
-
+                                  const minSection = isDesktop ? 0 : 1;
+    if (section < minSection || section > 1.3) {
+      onSectionChange(1.3);
+    }
                 // 2. Inject "contactWindow" into active overlays array securely aka music app
                 if (typeof setActiveOverlay === 'function') {
                   setActiveOverlay((prev) => {
@@ -1229,7 +1231,7 @@ event.preventDefault();
   // // 1. Force state to Section 1 if not already in the section 0 or 1 and checks if the user isDesktop if so than you can use the app on section 0
                        const minSection = isDesktop ? 0 : 1;
     if (section < minSection || section > 1.3) {
-      onSectionChange(1);
+      onSectionChange(1.3);
     }
                 // 2. Inject "contactWindow" into active overlays array securely aka music app
                 // 2. If in section 1 and contact window is already up, close it. Otherwise, open it.

@@ -190,7 +190,7 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
 
   return (
     <div
-      className="lg:scale-110 relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl text-left text-white select-none flex flex-col"
+      className="lg:scale-110 lg:text-xl text-2xl relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl text-left text-white select-none flex flex-col"
       style={{
         width,
         height,
@@ -201,35 +201,35 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
 
       {/* Header */}
       <div className="relative flex items-center justify-between px-4 pt-3 pb-2">
-        <span className="text-xs font-bold uppercase tracking-widest">10-Day Forecast</span>
-        <span className="text-[9px] uppercase tracking-widest opacity-40">Double-click to flip back</span>
+        <span className="text-2xl font-bold uppercase tracking-widest">10-Day Forecast</span>
+        <span className="text-[18px] uppercase tracking-widest opacity-40">Double-click to flip back</span>
       </div>
 
       <div className="relative flex-1 min-h-0 flex gap-2 px-2 lg:px-3 pb-3">
         {/* DAY LIST */}
-        <div className="w-[24%] lg:w-[40%] shrink-0 overflow-y-auto pr-1 space-y-1 custom-tz-scrollbar">
+        <div className="w-[26%] lg:w-[46%] shrink-0 overflow-y-auto pr-1 space-y-1 custom-tz-scrollbar">
           {forecast.map((d, i) => (
             <button
               key={i}
               data-wx-nodbl
               onMouseEnter={() => setSel(i)}
               onClick={() => setSel(i)}
-              className={`w-full flex items-center gap-1.5 lg:gap-2 px-2 lg:px-2.5 py-1.5 rounded-xl border text-xs transition-all ${
+              className={`w-full flex items-center gap-1.5 lg:gap-2 px-2 lg:px-2.5 py-1.5 rounded-xl border transition-all ${
                 i === sel
                   ? 'bg-white/20 border-yellow-500/70'
                   : 'bg-white/5 border-white/5 hover:bg-white/10'
               }`}
             >
-              <span className="w-10 lg:w-12 font-bold text-left">{d.label}</span>
-              <WxIcon type={d.cond} className="w-5 h-5 shrink-0" />
+              <span className="w-10 lg:w-12 font-bold text-lg text-left">{d.label}</span>
+              <WxIcon type={d.cond} className="w-8 h-8 shrink-0" />
 
               {/* mobile: compact high / low */}
-              <span className="ml-auto lg:hidden font-bold">
+              <span className="ml-auto lg:hidden font-bold text-[28px]">
                 {d.hi}°<span className="ml-1 font-normal opacity-50">{d.lo}°</span>
               </span>
 
               {/* desktop: precip + range bar */}
-              <span className="hidden lg:block w-8 text-[10px] text-sky-300 text-left">{d.precip}%</span>
+              <span className="hidden lg:block w-8 text-lg text-sky-300 text-left">{d.precip}%</span>
               <span className="hidden lg:block w-6 text-right opacity-60">{d.lo}°</span>
               <div className="hidden lg:block relative flex-1 h-1 rounded-full bg-white/15 min-w-[28px]">
                 <div
@@ -249,8 +249,8 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
         <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2 overflow-y-auto custom-tz-scrollbar">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-sm font-bold truncate">{day.long}</div>
-              <div className="text-[11px] opacity-70">{day.condLabel}</div>
+              <div className="text-lg font-bold truncate">{day.long}</div>
+              <div className="text-[20px] opacity-70">{day.condLabel}</div>
             </div>
             <WxIcon type={day.cond} className="w-10 h-10 shrink-0" />
           </div>
@@ -265,13 +265,13 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
               ['Sunset', day.sunset],
             ].map(([k, v]) => (
               <div key={k} className="bg-white/10 border border-white/10 rounded-xl px-2 py-1.5">
-                <div className="text-[9px] uppercase tracking-widest opacity-50">{k}</div>
-                <div className="text-xs font-semibold">{v}</div>
+                <div className="text-[18px] uppercase tracking-widest opacity-50">{k}</div>
+                <div className=" font-semibold">{v}</div>
               </div>
             ))}
           </div>
 
-          <div className="text-[9px] uppercase tracking-widest opacity-50">Hourly</div>
+          <div className="text-[20px] uppercase tracking-widest opacity-50">Hourly</div>
           <div
             ref={hourlyRef}
             data-wx-nodbl
@@ -287,13 +287,13 @@ const WeatherForecastCard = ({ forecast, width, height }) => {
               return (
                 <div
                   key={hr.hr}
-                  className={`w-14 shrink-0 flex flex-col items-center gap-1 py-1 rounded-lg ${
+                  className={`w-20 shrink-0 flex flex-col items-center gap-1 py-1 rounded-lg ${
                     isNow ? 'bg-white/20' : ''
                   }`}
                 >
-                  <span className="text-[10px] opacity-70">{isNow ? 'Now' : wxFmtHour(hr.hr)}</span>
-                  <WxIcon type={hr.type} night={hr.night} className="w-6 h-6" />
-                  <span className="text-xs font-semibold">{hr.temp}°</span>
+                  <span className=" opacity-70">{isNow ? 'Now' : wxFmtHour(hr.hr)}</span>
+                  <WxIcon type={hr.type} night={hr.night} className="w-12 h-12 lg:w-12 lg:h-12" />
+                  <span className=" font-semibold">{hr.temp}°</span>
                 </div>
               );
             })}
@@ -1697,11 +1697,11 @@ const handleWeatherFlip = () => {
     const panelW = weatherPanelRef.current ? weatherPanelRef.current.clientWidth - 16 : Infinity;
 
     setWeatherSize({
-      w: isLg ? Math.min(Math.round(rect.width * 1.5), panelW) : panelW,
+      w: isLg ? Math.min(Math.round(rect.width * 1.8), panelW) : panelW,
       // desktop: exactly 200% of the card. Mobile / under lg: the card stacks
       // its list + details vertically, so give it a taller minimum.
       h: isLg
-        ? Math.round(rect.height * 2)
+        ? Math.round(rect.height * 2.4)
         : Math.min(Math.max(Math.round(rect.height * 2), 670), 790),
       pad: isLg ? 72 : 196, // breathing room above/below the card inside the panel
     });
