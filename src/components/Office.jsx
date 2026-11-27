@@ -1,13 +1,301 @@
 import { useGLTF, useTexture, useVideoTexture, useAnimations, MeshTransmissionMaterial, Html  } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { animate, useMotionValue } from "framer-motion";
-import { useEffect, useRef, useState}  from "react";
+import { useEffect, useRef, useState, useMemo}  from "react";
 import React from 'react';
 import * as THREE from "three";
 import { useStore } from '../store/useStore'
 import { getStorage, ref, uploadBytes, getDownloadURL, getMetadata } from "firebase/storage";
 import { storage } from "../firebase";
 import jsmediatags from "jsmediatags/dist/jsmediatags.min.js";
+
+// WOW WEATHER WIDGET BETWEEN CLOCKS
+const WEATHER_CSS = `
+@keyframes wx-flip-out{
+  0%{transform:perspective(1200px) translateY(0) rotateY(0deg) scale(1)}
+  100%{transform:perspective(1200px) translateY(-18px) rotateY(90deg) scale(1.06)}
+}
+@keyframes wx-flip-in{
+  0%{transform:perspective(1200px) translateY(-18px) rotateY(-90deg) scale(1.06)}
+  100%{transform:perspective(1200px) translateY(0) rotateY(0deg) scale(1)}
+}
+.wx-flip-out{animation:wx-flip-out .28s cubic-bezier(.4,0,1,1) forwards}
+.wx-flip-in{animation:wx-flip-in .32s cubic-bezier(0,0,.2,1) both}
+`;
+
+/* ---------- MOCK FORECAST (replace with real data, same shape) ---------- */
+const WX_LABELS = {
+  clear: 'Clear Sky', partly: 'Partly Cloudy', cloudy: 'Overcast',
+  rain: 'Rain', storm: 'Thunderstorms', snow: 'Snow', fog: 'Fog',
+};
+const WX_PATTERN = ['clear', 'partly', 'partly', 'cloudy', 'rain', 'storm', 'cloudy', 'partly', 'clear', 'fog'];
+const WX_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+const wxFmtClock = (hours) => {
+  let hh = Math.floor(hours);
+  let mm = Math.round((hours - hh) * 60);
+  if (mm === 60) { hh += 1; mm = 0; }
+  return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`;
+};
+const wxFmtHour = (hr) => `${hr % 12 || 12} ${hr >= 12 ? 'PM' : 'AM'}`;
+
+const buildMockForecast = () => {
+  const now = new Date();
+  return Array.from({ length: 10 }, (_, d) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+    const cond = WX_PATTERN[d];
+    const wet = cond === 'rain' || cond === 'storm';
+    const hi = 27 + Math.round(Math.sin(d * 0.9) * 3) + (cond === 'clear' ? 3 : wet ? -4 : 0);
+    const lo = hi - 9 - (d % 3);
+    const sunrise = 6.4 + d * 0.03;
+    const sunset = 18.1 + d * 0.02;
+
+    const hourly = Array.from({ length: 24 }, (_, hr) => {
+      const temp = Math.round(lo + (hi - lo) * (0.5 + 0.5 * Math.cos(((hr - 15) / 24) * 2 * Math.PI)));
+      const night = hr + 0.5 < sunrise || hr + 0.5 >= sunset;
+      let type = cond;
+      if (cond === 'partly' && hr % 6 === 0) type = 'cloudy';
+      if (cond === 'rain' && (hr < 9 || hr > 21)) type = 'cloudy';
+      if (cond === 'storm') type = hr >= 14 && hr <= 19 ? 'storm' : hr >= 10 && hr < 14 ? 'rain' : 'cloudy';
+      if (cond === 'fog' && hr >= 11 && hr <= 17) type = 'partly';
+      return { hr, temp, type, night };
+    });
+
+    return {
+      label: d === 0 ? 'Today' : date.toLocaleDateString(undefined, { weekday: 'short' }),
+      long: date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }),
+      cond,
+      condLabel: WX_LABELS[cond],
+      hi,
+      lo,
+      precip: wet ? 70 + ((d * 7) % 25) : cond === 'cloudy' ? 25 : cond === 'fog' ? 15 : cond === 'partly' ? 10 : 3,
+      wind: 8 + ((d * 5) % 13),
+      windDir: WX_DIRS[(d * 3) % 8],
+      humidity: wet ? 80 + (d % 8) : 45 + ((d * 4) % 20),
+      sunrise: wxFmtClock(sunrise),
+      sunset: wxFmtClock(sunset),
+      hourly,
+    };
+  });
+};
+
+/* ---------- WEATHER ICON (SVG) ---------- */
+const WxIcon = ({ type, night = false, className = 'w-6 h-6' }) => {
+  const CLOUD = 'M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.3 4.35 4.35 0 0 0 7 18z';
+  const MOON = 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z';
+
+  const sunAt = (cx, cy, r) => (
+    <g>
+      <circle cx={cx} cy={cy} r={r} fill="#fbbf24" />
+      <g stroke="#fbbf24" strokeWidth="1.5" strokeLinecap="round">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <line
+            key={i}
+            x1={cx} y1={cy - r - 1.6} x2={cx} y2={cy - r - 3.2}
+            transform={`rotate(${i * 45} ${cx} ${cy})`}
+          />
+        ))}
+      </g>
+    </g>
+  );
+
+  let content;
+  switch (type) {
+    case 'clear':
+      content = night ? <path d={MOON} fill="#e2e8f0" /> : sunAt(12, 12, 4.2);
+      break;
+    case 'partly':
+      content = (
+        <>
+          {night
+            ? <path d={MOON} fill="#e2e8f0" transform="scale(.6)" />
+            : sunAt(9, 9, 3.2)}
+          <path d={CLOUD} fill="#e2e8f0" stroke="#94a3b8" strokeWidth="0.6" transform="translate(1 4)" />
+        </>
+      );
+      break;
+    case 'cloudy':
+      content = <path d={CLOUD} fill="#cbd5e1" stroke="#94a3b8" strokeWidth="0.6" transform="translate(0 2)" />;
+      break;
+    case 'rain':
+      content = (
+        <>
+          <path d={CLOUD} fill="#94a3b8" stroke="#64748b" strokeWidth="0.6" transform="translate(0 -2)" />
+          <g stroke="#60a5fa" strokeWidth="1.6" strokeLinecap="round">
+            <line x1="8.5" y1="17.5" x2="7.5" y2="21" />
+            <line x1="12.5" y1="17.5" x2="11.5" y2="21" />
+            <line x1="16.5" y1="17.5" x2="15.5" y2="21" />
+          </g>
+        </>
+      );
+      break;
+    case 'storm':
+      content = (
+        <>
+          <path d={CLOUD} fill="#64748b" stroke="#475569" strokeWidth="0.6" transform="translate(0 -2)" />
+          <path d="M13 15.5 L9.5 20.5 H12 L11 23.5 L15.5 18 H13 L14 15.5 Z" fill="#fde047" stroke="#ca8a04" strokeWidth="0.4" />
+        </>
+      );
+      break;
+    case 'snow':
+      content = (
+        <>
+          <path d={CLOUD} fill="#cbd5e1" stroke="#94a3b8" strokeWidth="0.6" transform="translate(0 -2)" />
+          <circle cx="8" cy="19.5" r="1.1" fill="#fff" />
+          <circle cx="12" cy="21.2" r="1.1" fill="#fff" />
+          <circle cx="16" cy="19.5" r="1.1" fill="#fff" />
+        </>
+      );
+      break;
+    case 'fog':
+      content = (
+        <>
+          <path d={CLOUD} fill="#e2e8f0" opacity="0.9" transform="translate(0 -2)" />
+          <g stroke="#cbd5e1" strokeWidth="1.5" strokeLinecap="round">
+            <line x1="6" y1="18.5" x2="18" y2="18.5" />
+            <line x1="8" y1="21.5" x2="16" y2="21.5" />
+          </g>
+        </>
+      );
+      break;
+    default:
+      content = <path d={CLOUD} fill="#cbd5e1" />;
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      {content}
+    </svg>
+  );
+};
+
+/* ---------- EXPANDED 10-DAY FORECAST CARD ---------- */
+const WeatherForecastCard = ({ forecast, width, height }) => {
+  const [sel, setSel] = useState(0);
+  const hourlyRef = useRef(null);
+  const day = forecast[sel];
+  const nowHr = new Date().getHours();
+
+  const allLo = Math.min(...forecast.map((d) => d.lo));
+  const allHi = Math.max(...forecast.map((d) => d.hi));
+  const span = allHi - allLo || 1;
+
+  // Today scrolls to the current hour, other days start at midnight
+  useEffect(() => {
+    const el = hourlyRef.current;
+    if (!el) return;
+    const target = sel === 0 ? Math.max(0, (nowHr - 1) * 56) : 0;
+    el.scrollTo({ left: target, behavior: 'smooth' });
+  }, [sel]);
+
+  return (
+    <div
+      className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl text-left text-white select-none flex flex-col"
+      style={{
+        width,
+        height,
+        background: 'linear-gradient(160deg,#1e3a8a 0%,#4c1d95 55%,#0f172a 100%)',
+      }}
+    >
+      <div className="absolute inset-0 bg-black/20 pointer-events-none" />
+
+      {/* Header */}
+      <div className="relative flex items-center justify-between px-4 pt-3 pb-2">
+        <span className="text-xs font-bold uppercase tracking-widest">10-Day Forecast</span>
+        <span className="text-[9px] uppercase tracking-widest opacity-40">Double-click to flip back</span>
+      </div>
+
+      <div className="relative flex-1 min-h-0 flex flex-col lg:flex-row gap-2 px-3 pb-3">
+        {/* DAY LIST */}
+        <div className="lg:w-[40%] max-h-[38%] lg:max-h-none overflow-y-auto pr-1 space-y-1 custom-tz-scrollbar">
+          {forecast.map((d, i) => (
+            <button
+              key={i}
+              data-wx-nodbl
+              onMouseEnter={() => setSel(i)}
+              onClick={() => setSel(i)}
+              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition-all ${
+                i === sel
+                  ? 'bg-white/20 border-yellow-500/70'
+                  : 'bg-white/5 border-white/5 hover:bg-white/10'
+              }`}
+            >
+              <span className="w-12 font-bold text-left">{d.label}</span>
+              <WxIcon type={d.cond} className="w-5 h-5 shrink-0" />
+              <span className="w-8 text-[10px] text-sky-300 text-left">{d.precip}%</span>
+              <span className="w-6 text-right opacity-60">{d.lo}°</span>
+              <div className="relative flex-1 h-1 rounded-full bg-white/15 min-w-[28px]">
+                <div
+                  className="absolute h-full rounded-full bg-gradient-to-r from-sky-300 to-amber-300"
+                  style={{
+                    left: `${((d.lo - allLo) / span) * 100}%`,
+                    width: `${((d.hi - d.lo) / span) * 100}%`,
+                  }}
+                />
+              </div>
+              <span className="w-6 font-bold">{d.hi}°</span>
+            </button>
+          ))}
+        </div>
+
+        {/* DAY DETAILS */}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2 overflow-y-auto custom-tz-scrollbar">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-bold">{day.long}</div>
+              <div className="text-[11px] opacity-70">{day.condLabel}</div>
+            </div>
+            <WxIcon type={day.cond} className="w-10 h-10" />
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              ['High / Low', `${day.hi}° / ${day.lo}°`],
+              ['Wind', `${day.wind} km/h ${day.windDir}`],
+              ['Humidity', `${day.humidity}%`],
+              ['Precip', `${day.precip}%`],
+              ['Sunrise', day.sunrise],
+              ['Sunset', day.sunset],
+            ].map(([k, v]) => (
+              <div key={k} className="bg-white/10 border border-white/10 rounded-xl px-2 py-1.5">
+                <div className="text-[9px] uppercase tracking-widest opacity-50">{k}</div>
+                <div className="text-xs font-semibold">{v}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="text-[9px] uppercase tracking-widest opacity-50">Hourly</div>
+          <div
+            ref={hourlyRef}
+            data-wx-nodbl
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && hourlyRef.current) {
+                hourlyRef.current.scrollLeft += e.deltaY;
+              }
+            }}
+            className="flex overflow-x-auto rounded-xl bg-black/20 py-2 custom-tz-scrollbar"
+          >
+            {day.hourly.map((hr) => {
+              const isNow = sel === 0 && hr.hr === nowHr;
+              return (
+                <div
+                  key={hr.hr}
+                  className={`w-14 shrink-0 flex flex-col items-center gap-1 py-1 rounded-lg ${
+                    isNow ? 'bg-white/20' : ''
+                  }`}
+                >
+                  <span className="text-[10px] opacity-70">{isNow ? 'Now' : wxFmtHour(hr.hr)}</span>
+                  <WxIcon type={hr.type} night={hr.night} className="w-6 h-6" />
+                  <span className="text-xs font-semibold">{hr.temp}°</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 
 // cuckoo clock
@@ -1273,62 +1561,6 @@ const ServiceWindowButton = ({ onClick, isClickable }) => {
 
 
 
-//timer for nav app  ----          
-
-
-// Initial state: 5 minutes in seconds (5 * 60)
-// const [timeLeft, setTimeLeft] = React.useState(300); 
-// const [isActive, setIsActive] = React.useState(false);
-
-// React.useEffect(() => {
-//   let interval = null;
-//   if (isActive && timeLeft > 0) {
-//     interval = setInterval(() => {
-//       setTimeLeft((prev) => prev - 1);
-//     }, 1000);
-//   } else if (timeLeft === 0) {
-//     setIsActive(false);
-//     clearInterval(interval);
-//   }
-//   return () => clearInterval(interval);
-// }, [isActive, timeLeft]);
-
-// // Helper to format seconds into MM:SS
-// const formatTime = (seconds) => {
-//   const mins = Math.floor(seconds / 60);
-//   const secs = seconds % 60;
-//   return `${mins}:${secs.toString().padStart(2, '0')}`;
-// };
-
-// // Handlers
-// const toggleTimer = () => setIsActive(!isActive);
-// const resetTimer = () => {
-//   setIsActive(false);
-//   setTimeLeft(300);
-// };
-// const addMinute = () => setTimeLeft(prev => prev + 60);
-// // const subMinute = () => setTimeLeft(prev => Math.max(0, prev - 60));
-// const [timerSeconds, setTimerSeconds] = React.useState(300); // 5 mins in seconds
-// const [timerIsRunning, setTimerIsRunning] = React.useState(false);
-
-// React.useEffect(() => {
-//   let interval = null;
-//   if (timerIsRunning && timerSeconds > 0) {
-//     interval = setInterval(() => {
-//       setTimerSeconds((prev) => prev - 1);
-//     }, 1000);
-//   } else if (timerSeconds === 0) {
-//     setTimerIsRunning(false);
-//     clearInterval(interval);
-//   }
-//   return () => clearInterval(interval);
-// }, [timerIsRunning, timerSeconds]);
-
-// const formatTimerDisplay = (totalSeconds) => {
-//   const mins = Math.floor(totalSeconds / 60);
-//   const secs = totalSeconds % 60;
-//   return `${mins}:${secs.toString().padStart(2, '0')}`;
-// };
 
 // --- FOCUS TIMER & CLOCK LOGIC ---
 
@@ -1339,10 +1571,10 @@ const [timerIsRunning, setTimerIsRunning] = useState(false);
 const [currentSystemTime, setCurrentSystemTime] = useState(new Date());
 
 // A. Digital Clock Effect (Updates every second)
-useEffect(() => {
-  const clockInterval = setInterval(() => setCurrentSystemTime(new Date()), 1000);
-  return () => clearInterval(clockInterval);
-}, []);
+// useEffect(() => {
+//   const clockInterval = setInterval(() => setCurrentSystemTime(new Date()), 1000);
+//   return () => clearInterval(clockInterval);
+// }, []);
 
 // B. Accurate Focus Timer (Calculates delta to avoid tab-throttling drift)
 useEffect(() => {
@@ -1436,22 +1668,41 @@ const handleClockDoubleClick = (side) => {
 };
 
 
-const hourMinute = currentSystemTime.toLocaleTimeString([], {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: !is24Hour,
-});
+// new 11/27/26
+// --- WEATHER FLIP / FORECAST ---
+const [weatherExpanded, setWeatherExpanded] = useState(false);
+const [weatherFlipPhase, setWeatherFlipPhase] = useState('idle'); // 'idle' | 'out' | 'in'
+const [weatherSize, setWeatherSize] = useState({ w: 0, h: 0 });
+const weatherCardRef = useRef(null);
+const weatherPanelRef = useRef(null);
+const weatherForecast = useMemo(() => buildMockForecast(), []);
 
-// const amPm = !is24Hour
-//   ? currentSystemTime
-//       .toLocaleTimeString([], {
-//         hour: 'numeric',
-//         hour12: true,
-//       })
-//       .replace(/\d/g, '')
-//       .trim()
-//   : '';
-// const cleanHourMinute = hourMinute.replace(/\s?(AM|PM)$/i, '');
+const handleWeatherFlip = () => {
+  if (weatherFlipPhase !== 'idle') return;
+  if (!weatherExpanded && weatherCardRef.current) {
+    // Measure the card as it appears on screen: +50% wide, +100% tall
+    const rect = weatherCardRef.current.getBoundingClientRect();
+    const panelW = weatherPanelRef.current ? weatherPanelRef.current.clientWidth - 16 : Infinity;
+    setWeatherSize({
+      w: Math.min(Math.round(rect.width * 1.5), panelW),
+      h: Math.round(rect.height * 2),
+    });
+  }
+  setWeatherFlipPhase('out');
+};
+
+// First half of the flip finishes -> swap cards -> second half plays
+const handleWeatherFlipEnd = (e) => {
+  if (e.target !== e.currentTarget) return;
+  if (!e.animationName.startsWith('wx-flip')) return;
+  if (weatherFlipPhase === 'out') {
+    setWeatherExpanded((v) => !v);
+    setWeatherFlipPhase('in');
+  } else if (weatherFlipPhase === 'in') {
+    setWeatherFlipPhase('idle');
+  }
+};
+
 
 
 
@@ -1698,8 +1949,13 @@ style={{
     
 
     {/* PANEL 1: SYSTEM TIME + DUAL ANALOG */}
-<div className="bg-black/70 p-16 lg:p-36 mx-2 lg:mx-24 mt-4 lg:mt-24 pt-16 lg:pt-48 rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[250px] relative overflow-hidden  col-span-2"
+{/* PANEL 1: SYSTEM TIME + DUAL ANALOG */}
+<div
+  ref={weatherPanelRef}
+  style={weatherExpanded ? { minHeight: weatherSize.h + 48 } : undefined}
+  className="bg-black/70 p-16 lg:p-36 mx-2 lg:mx-24 mt-4 lg:mt-24 pt-16 lg:pt-48 rounded-3xl border border-white/10 shadow-xl flex flex-col items-center justify-center text-center min-h-[250px] relative overflow-hidden  col-span-2"
 >
+  <style>{WEATHER_CSS}</style>
   {/* <h3 className="text-white font-bold mb-4 uppercase tracking-widest text-[10px] opacity-40">Global System Time</h3> */}
   
   <div className="flex items-center justify-around w-full gap-2"
@@ -1716,48 +1972,51 @@ style={{
       <AnalogClock tz={tzLeft} label={tzLeft} face={clockFaceLeft} />
     </div>
 
-    {/* CENTER DIGITAL (Hold to toggle 12/24h) */}
- 
-     
-
-        <div className="px-12 lg:px-0  ">
-
-  <div className="weather-card-full-cycle lg:w-[450px] w-[320px]">
-        <div className="bg-dawn" />
-        <div className="bg-day" />
-        <div className="bg-night" />
-        <div className="card-header header-dawn">
-          <div className="title-group">
-            <div className="status-text">Dawn</div>
-            <div className="subtitle-text">Golden Hour</div>
+    {/* CENTER Weather WIDGET (double-click to flip) */}
+    <div className="px-12 lg:px-0 scale-100 lg:scale-125 ">
+      <div
+        ref={weatherCardRef}
+        className={`w-fit touch-manipulation ${weatherExpanded ? 'invisible' : ''} ${
+          !weatherExpanded && weatherFlipPhase === 'out' ? 'wx-flip-out' : ''
+        } ${!weatherExpanded && weatherFlipPhase === 'in' ? 'wx-flip-in' : ''}`}
+        onDoubleClick={handleWeatherFlip}
+        onAnimationEnd={handleWeatherFlipEnd}
+      >
+        <div className="weather-card-full-cycle lg:w-[450px] w-[320px]">
+          <div className="bg-dawn" />
+          <div className="bg-day" />
+          <div className="bg-night" />
+          <div className="card-header header-dawn">
+            <div className="title-group">
+              <div className="status-text">Dawn</div>
+              <div className="subtitle-text">Golden Hour</div>
+            </div>
+            <div className="temperature-text">25 C°</div>
           </div>
-          <div className="temperature-text">25 C°</div>
-        </div>
-        <div className="card-header header-day">
-          <div className="title-group">
-            <div className="status-text">Day</div>
-            <div className="subtitle-text">Clear Sky</div>
+          <div className="card-header header-day">
+            <div className="title-group">
+              <div className="status-text">Day</div>
+              <div className="subtitle-text">Clear Sky</div>
+            </div>
+            <div className="temperature-text">32 C°</div>
           </div>
-          <div className="temperature-text">32 C°</div>
-        </div>
-        <div className="card-header header-night">
-          <div className="title-group">
-            <div className="status-text">Night</div>
-            <div className="subtitle-text">Full Moon</div>
+          <div className="card-header header-night">
+            <div className="title-group">
+              <div className="status-text">Night</div>
+              <div className="subtitle-text">Full Moon</div>
+            </div>
+            <div className="temperature-text">18 C°</div>
           </div>
-          <div className="temperature-text">18 C°</div>
-        </div>
-        <div className="orbit-system">
-          <div className="orbit-path" />
-          <div className="celestial-pivot">
-            <div className="celestial-body" />
+          <div className="orbit-system">
+            <div className="orbit-path" />
+            <div className="celestial-pivot">
+              <div className="celestial-body" />
+            </div>
           </div>
         </div>
       </div>
-        </div>
+    </div>
 
-        
- 
     {/* RIGHT ANALOG (With Second Hand) */}
     <div 
       className="cursor-pointer transition-transform active:scale-110 scale-150"
@@ -1770,35 +2029,6 @@ style={{
       <AnalogClock tz={tzRight} label={tzRight} face={clockFaceRight} />
     </div>
   </div>
-
-  {/* MAIN CLOCK FORMAT TOGGLE MENU */}
-  {showMainClockMenu && (
-    <div 
-      className="scale-150 absolute top-56 lg:top-56 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex items-center gap-2 animate-in zoom-in-90 duration-200 min-w-[200px] justify-center select-none"
-      style={{ zIndex: 100 }}
-      draggable={false}
-  onPointerDownCapture={(e) => e.stopPropagation()}
-  onMouseDownCapture={(e) => e.stopPropagation()}
-  onTouchStartCapture={(e) => e.stopPropagation()}
-    >
-      <button 
-        onClick={(e) => {
-          e.stopPropagation();
-          setIs24Hour(!is24Hour);
-          setShowMainClockMenu(false);
-        }}
-        className="px-4 py-2 bg-yellow-500 text-black rounded-xl text-xs font-bold shadow-lg active:scale-110   transition-all"
-      >
-        Switch to {is24Hour ? '12-Hour' : '24-Hour'}
-      </button>
-      <div className="h-2 lg:h-12 w-[1px] bg-white/20 mx-1" />
-      <button 
-        onClick={() => setShowMainClockMenu(false)}
-        className="p-2 text-white hover:bg-white/10 rounded-xl transition-colors"
-      >✕</button>
-    </div>
-  )}
-
 
   {/* GLASSMORPHISM TOOLTIP (Triggered by doubleclick) */}
   {activeClockSide && !isChangingTz && !isChangingFace && (
@@ -1817,7 +2047,7 @@ style={{
         }}
         className="px-4 py-2 bg-yellow-500 text-black rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-all whitespace-nowrap"
       >
-        Change Analog Clock Timezone
+        Change Timezone
       </button>
 
       <button 
@@ -1827,7 +2057,7 @@ style={{
         }}
         className="px-4 py-2 bg-yellow-500 text-black rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-all whitespace-nowrap"
       >
-        Change Clock Face
+        Change Face
       </button>
       
       <div className="h-6 w-[1px] bg-white/20 mx-1" />
@@ -1913,6 +2143,35 @@ style={{
         >
           Cancel
         </button>
+      </div>
+    </div>
+  )}
+
+  {/* EXPANDED 10-DAY FORECAST (flips in over the panel) */}
+  {weatherExpanded && (
+    <div
+      className="absolute inset-0 z-[90] flex items-center justify-center pointer-events-none"
+      draggable={false}
+      onPointerDownCapture={(e) => e.stopPropagation()}
+      onMouseDownCapture={(e) => e.stopPropagation()}
+      onTouchStartCapture={(e) => e.stopPropagation()}
+    >
+      <div
+        className={`pointer-events-auto touch-manipulation ${
+          weatherFlipPhase === 'out' ? 'wx-flip-out' : ''
+        } ${weatherFlipPhase === 'in' ? 'wx-flip-in' : ''}`}
+        onDoubleClick={(e) => {
+          // double-clicking a day row or the hourly strip shouldn't flip back
+          if (e.target.closest('[data-wx-nodbl]')) return;
+          handleWeatherFlip();
+        }}
+        onAnimationEnd={handleWeatherFlipEnd}
+      >
+        <WeatherForecastCard
+          forecast={weatherForecast}
+          width={weatherSize.w}
+          height={weatherSize.h}
+        />
       </div>
     </div>
   )}
