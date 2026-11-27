@@ -2051,7 +2051,7 @@ style={{
   {/* GLASSMORPHISM TOOLTIP (Triggered by doubleclick) */}
   {activeClockSide && !isChangingTz && !isChangingFace && (
     <div 
-      className="scale-150 absolute  top-12 lg:top-20 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex items-center gap-2 animate-in zoom-in-90 duration-200 min-w-[180px] justify-center select-none"
+      className="scale-150 absolute  top-16 lg:top-32 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex items-center gap-2 animate-in zoom-in-90 duration-200 min-w-[180px] justify-center select-none"
       style={{ zIndex: 100 }}
       draggable={false}
   onPointerDownCapture={(e) => e.stopPropagation()}

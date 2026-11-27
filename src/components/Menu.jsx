@@ -1101,6 +1101,21 @@ Click on Song Title for Music App                    </p>
                    <a href="#" className=" " onClick={(event) => {
 event.preventDefault();
     spawnCoin(event);
+
+       // 1. Force state to Section 1 if not already there
+                if (section !== 1) {
+                  onSectionChange(1);
+                }
+
+                // 2. Inject "contactWindow" into active overlays array securely aka music app
+                if (typeof setActiveOverlay === 'function') {
+                  setActiveOverlay((prev) => {
+                    if (Array.isArray(prev)) {
+                      return prev.includes("freeQ") ? prev : [...prev, "freeQ"];
+                    }
+                    return ["freeQ"];
+                  });
+                }
     setMenuOpened(true);
     
     
