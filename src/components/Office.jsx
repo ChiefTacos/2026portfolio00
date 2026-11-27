@@ -2006,9 +2006,10 @@ style={{
 
   {/* Right Column: Headings / Content Section */}
   <div className="weather-info w-full lg:w-1/2 p-6 flex flex-col justify-center items-start text-left">
-    <h2 className="text-2xl font-bold text-white mb-2">Weather Conditions</h2>
+    {/* <h2 className="text-2xl font-bold text-white mb-2">Weather Conditions</h2>
     <h3 className="text-lg text-gray-300 mb-1">Select a city on the map</h3>
-    <p className="text-sm text-gray-400">Detailed forecast and regional metrics will appear here.</p>
+    <p className="text-sm text-gray-400">Detailed forecast and regional metrics will appear here.</p> */}
+    <h1> WEATHER IS NOT WORKING</h1>
   </div>
 </div>
     {/* NEW SUB-PANEL B (Right) */}
