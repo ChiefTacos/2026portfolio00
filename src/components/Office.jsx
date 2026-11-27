@@ -348,22 +348,22 @@ const CLOCK_FACES = [
   {
     value: 'cuckoo',
     label: 'Black Forest Cuckoo',
-    desc: 'The original. Carved chalet with a swinging pendulum, dancers and a cuckoo that calls on the hour.',
+    // desc: 'The original. Carved chalet with a swinging pendulum, dancers and a cuckoo that calls on the hour.',
   },
   {
     value: 'minimal',
     label: 'Minimal White',
-    desc: 'Sleek white dial with clean markers and slim black hands.',
+    // desc: 'Sleek white dial with clean markers and slim black hands.',
   },
   {
     value: 'matrix',
     label: 'Matrix Terminal',
-    desc: 'Green digital rain with glowing neon hands and a subtle flicker.',
+    // desc: 'Green digital rain with glowing neon hands and a subtle flicker.',
   },
   {
     value: 'classic',
     label: 'Classic Wall Clock',
-    desc: '20th century numbered dial with black bezel and red sweep hand. No animation.',
+    // desc: '20th century numbered dial with black bezel and red sweep hand. No animation.',
   },
 ];
 
@@ -1582,6 +1582,11 @@ const [currentSystemTime, setCurrentSystemTime] = useState(new Date());
 //   return () => clearInterval(clockInterval);
 // }, []);
 
+// A. Analog Clock Effect (Updates every second)
+useEffect(() => {
+  const clockInterval = setInterval(() => setCurrentSystemTime(new Date()), 1000);
+  return () => clearInterval(clockInterval);
+}, []);
 // B. Accurate Focus Timer (Calculates delta to avoid tab-throttling drift)
 useEffect(() => {
   let interval;
